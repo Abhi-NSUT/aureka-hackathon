@@ -22,6 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("serve", help="run the API, widget and admin console")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--workers", type=int, default=1, help="worker processes (use >1 for load)")
     i = sub.add_parser("import", help="index hand-saved HTML/PDF pages from a folder")
     i.add_argument("path", type=Path)
     c = sub.add_parser("crawl", help="crawl the configured sitemaps (or just the given URLs)")
@@ -36,9 +37,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "serve":
         import uvicorn
 
-        from .api import create_app
-
-        uvicorn.run(create_app(), host=args.host, port=args.port)
+        uvicorn.run("saathi.api:create_app", factory=True, host=args.host, port=args.port,
+                    workers=args.workers, log_level="warning")
         return 0
 
     svc = _services()

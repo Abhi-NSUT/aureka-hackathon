@@ -152,9 +152,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             meta = {k: payload[k] for k in ("id", "session_id", "intent", "lang", "outcome", "confidence")}
             yield f"event: meta\ndata: {json.dumps(meta)}\n\n"
             words = ans.text.split(" ")
-            for i in range(0, len(words), 4):  # answer is verified first, then streamed
-                yield f"event: delta\ndata: {json.dumps(' '.join(words[i:i + 4]) + (' ' if i + 4 < len(words) else ''))}\n\n"
-                await asyncio.sleep(0.01)
+            for i in range(0, len(words), 12):  # answer is verified first, then streamed in pieces
+                yield f"event: delta\ndata: {json.dumps(' '.join(words[i:i + 12]) + (' ' if i + 12 < len(words) else ''))}\n\n"
             yield f"event: citations\ndata: {json.dumps(payload['citations'])}\n\n"
             yield f"event: done\ndata: {json.dumps({'suggestions': ans.suggestions, 'latency_ms': ans.latency_ms})}\n\n"
 

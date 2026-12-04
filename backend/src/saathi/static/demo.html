@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo Bank: AU Saathi integration demo</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1F1530; background: #fff; }
+  .notice { background: #FFF4E5; color: #7A3E00; padding: 8px 16px; font-size: 14px; text-align: center; }
+  header { display: flex; align-items: center; gap: 24px; padding: 18px 32px; border-bottom: 1px solid #eee; }
+  header strong { font-size: 20px; color: #2A0F4C; }
+  header nav a { color: #444; margin-right: 18px; text-decoration: none; }
+  .hero { padding: 48px 32px 32px; max-width: 920px; }
+  .hero h1 { font-size: 36px; margin: 0 0 8px; color: #2A0F4C; }
+  .hero p { font-size: 18px; color: #555; margin: 0 0 24px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; padding: 0 32px 48px; max-width: 980px; }
+  .card { border: 1px solid #eee; border-radius: 12px; padding: 18px; }
+  .card h3 { margin: 0 0 6px; color: #2A0F4C; }
+  pre { background: #1E1430; color: #E9DDF7; padding: 16px; border-radius: 10px; overflow: auto; font-size: 13px; }
+  section.how { padding: 0 32px 64px; max-width: 920px; }
+</style>
+</head>
+<body>
+<div class="notice">Demo site with a fictional bank and made-up numbers, used to show how AU Saathi embeds into an existing website.</div>
+<header><strong>Demo Bank</strong><nav><a href="#">Accounts</a><a href="#">Deposits</a><a href="#">Cards</a><a href="#">Loans</a><a href="/admin">Admin console</a></nav></header>
+
+<div class="hero">
+  <h1>Find answers, not pages</h1>
+  <p>Ask in English, Hindi or Hinglish. Every answer links to the page it came from.</p>
+  <!-- Mode 2: inline conversational search bar -->
+  <saathi-chat mode="search-bar" api-key="pk_demo_123"></saathi-chat>
+</div>
+
+<div class="cards">
+  <div class="card"><h3>Savings Account</h3><p>Video KYC, quarterly interest.</p></div>
+  <div class="card"><h3>Fixed Deposits</h3><p>7 days to 10 years.</p></div>
+  <div class="card"><h3>Credit Cards</h3><p>Everyday and Rewards Plus.</p></div>
+  <div class="card"><h3>Home Loans</h3><p>Up to 30 years.</p></div>
+</div>
+
+<section class="how">
+  <h2>Install on any page</h2>
+<pre>&lt;script src="/widget/v1/widget.js" data-key="pk_demo_123"
+        data-theme="#5B2A86" data-position="bottom-right" defer&gt;&lt;/script&gt;</pre>
+  <p>Or place <code>&lt;saathi-chat mode="search-bar" api-key="…"&gt;</code> where a search bar should appear.</p>
+</section>
+
+<!-- Mode 1: floating chat, installed by one script tag -->
+<script src="/widget/v1/widget.js" data-key="pk_demo_123" defer></script>
+<script>
+  // The search bar above is a page-placed element; add the floating launcher as well for the demo.
+  window.addEventListener("load", function () {
+    var el = document.createElement("saathi-chat");
+    el.setAttribute("api-key", "pk_demo_123");
+    document.body.appendChild(el);
+  });
+</script>
+</body>
+</html>

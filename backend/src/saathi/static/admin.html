@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AU Saathi Admin</title>
+<style>
+  :root { --brand: #5B2A86; --deep: #2A0F4C; --accent: #E8650F; --soft: #F4F0FA; --line: #E4DAF0; --ink: #1F1530; --muted: #6B6478; --ok: #0E8C7B; --bad: #B3261E; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #FAF8FD; }
+  header { background: var(--deep); color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  header .pill { font-size: 12px; background: rgba(255,255,255,.15); padding: 4px 10px; border-radius: 999px; }
+  main { padding: 20px 24px 48px; max-width: 1200px; margin: 0 auto; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 600; cursor: pointer; background: var(--brand); color: #fff; }
+  button.secondary { background: #fff; color: var(--brand); border: 1px solid var(--line); }
+  button.warn { background: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text], input[type=password] { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; min-width: 260px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .kpi { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .kpi b { display: block; font-size: 26px; color: var(--brand); }
+  .kpi.warn b { color: var(--accent); }
+  .kpi span { font-size: 13px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; overflow: auto; }
+  .panel h2 { font-size: 16px; margin: 0 0 10px; color: var(--deep); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .st-ok, .st-live { color: var(--ok); font-weight: 700; }
+  .st-failed { color: var(--bad); font-weight: 700; }
+  .st-partial, .st-running { color: var(--accent); font-weight: 700; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .msg { margin: 0 0 12px; font-size: 14px; }
+  .login { max-width: 420px; margin: 80px auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<header><h1>AU Saathi · Content admin</h1><span class="pill" id="mode"></span><span class="pill" id="ver"></span></header>
+
+<div class="login" id="login" hidden>
+  <h2>Sign in</h2>
+  <p class="muted">Enter the admin token (SAATHI_ADMIN_TOKEN). It is kept only in this browser tab.</p>
+  <form id="loginForm"><input type="password" id="token" aria-label="Admin token" autocomplete="off"> <button>Continue</button></form>
+</div>
+
+<main id="app" hidden>
+  <div class="actions">
+    <button id="crawl">Refresh now (full crawl)</button>
+    <input type="text" id="urls" aria-label="URLs to refresh" placeholder="Or refresh specific URLs (comma separated)">
+    <button class="secondary" id="crawlUrls">Refresh URLs</button>
+    <button class="secondary" id="importDemo">Import folder…</button>
+    <button class="warn" id="rollback">Roll back index</button>
+    <button class="secondary" id="reload">Reload</button>
+  </div>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="panel"><h2>Crawl runs</h2><table id="runs"></table></div>
+    <div class="panel"><h2>Errors in selected run</h2><p class="muted" id="errHint">Click a run to see its failed, blocked and excluded URLs.</p><table id="errors"></table></div>
+    <div class="panel"><h2>Conflicting facts</h2><table id="conflicts"></table></div>
+    <div class="panel"><h2>Index versions</h2><table id="versions"></table></div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var token = sessionStorage.getItem("saathi-admin") || "";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function when(ts) { return ts ? new Date(ts * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "-"; }
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ "Authorization": "Bearer " + token, "Content-Type": "application/json" }, opts.headers || {});
+    return fetch(path, opts).then(function (r) {
+      if (r.status === 401) { sessionStorage.removeItem("saathi-admin"); showLogin(); throw new Error("unauthorised"); }
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || r.status); return j; });
+    });
+  }
+  function say(t) { $("msg").textContent = t; }
+  function showLogin() { $("login").hidden = false; $("app").hidden = true; }
+
+  $("loginForm").addEventListener("submit", function (e) {
+    e.preventDefault(); token = $("token").value; sessionStorage.setItem("saathi-admin", token); start();
+  });
+
+  function kpi(label, value, warn) {
+    return '<div class="kpi' + (warn ? " warn" : "") + '"><b>' + esc(value) + "</b><span>" + esc(label) + "</span></div>";
+  }
+
+  function load() {
+    api("/admin/v1/status").then(function (s) {
+      $("mode").textContent = "LLM: " + s.llm_provider + (s.paid_calls_allowed ? " (paid on)" : " (free)");
+      $("ver").textContent = "Index v" + (s.index_version || "-");
+      var last = s.last_successful_run;
+      var chats = (s.chats_24h || []).reduce(function (a, r) { return a + r.n; }, 0);
+      var fb = s.feedback || {};
+      $("kpis").innerHTML =
+        kpi("pages indexed", s.pages) + kpi("chunks", s.chunks) +
+        kpi("last successful run", last ? when(last.finished_at) : "never") +
+        kpi("open conflicts", s.open_conflicts, s.open_conflicts > 0) +
+        kpi("possibly stale pages", s.stale_pages, s.stale_pages > 0) +
+        kpi("chats in 24 h", chats) +
+        kpi("feedback 👍 / 👎", (fb.up || 0) + " / " + (fb.down || 0)) +
+        kpi("crawl running", s.running_crawl ? "#" + s.running_crawl : "no", !!s.running_crawl);
+      $("crawl").disabled = !!s.running_crawl;
+      if (s.running_crawl) setTimeout(load, 3000);
+    }).catch(function (e) { say(e.message); });
+
+    api("/admin/v1/runs").then(function (r) {
+      $("runs").innerHTML = "<tr><th>#</th><th>Trigger</th><th>Started</th><th>Status</th><th>Found</th><th>Changed</th><th>Dup</th><th>Blocked</th><th>Failed</th></tr>" +
+        r.runs.map(function (x) {
+          return '<tr data-run="' + x.id + '" style="cursor:pointer" title="' + esc(x.message) + '"><td>' + x.id + "</td><td>" + esc(x.trigger) + "</td><td>" + when(x.started_at) +
+            '</td><td class="st-' + esc(x.status) + '">' + esc(x.status) + "</td><td>" + x.discovered + "</td><td>" + x.changed +
+            "</td><td>" + x.duplicates + "</td><td>" + x.blocked + "</td><td>" + x.failed + "</td></tr>";
+        }).join("");
+      Array.prototype.forEach.call(document.querySelectorAll("[data-run]"), function (tr) {
+        tr.addEventListener("click", function () { errors(tr.getAttribute("data-run")); });
+      });
+    });
+
+    api("/admin/v1/conflicts").then(function (r) {
+      $("conflicts").innerHTML = r.conflicts.length ? "<tr><th>Fact</th><th>Values found</th><th></th></tr>" + r.conflicts.map(function (c) {
+        return "<tr><td><b>" + esc(c.subject) + "</b><br><span class=muted>" + esc(c.attribute) + "</span></td><td>" +
+          c.detail.values.map(function (v) { return "<b>" + esc(v.value) + "</b> on " + v.urls.map(esc).join(", ") + '<br><span class="muted">“' + esc(v.evidence) + "”</span>"; }).join("<br>") +
+          "</td><td>" + (c.status === "open" ? '<button class="secondary" data-resolve="' + c.id + '">Mark resolved</button>' : esc(c.status)) + "</td></tr>";
+      }).join("") : '<tr><td class="muted">No conflicts in the live index.</td></tr>';
+      Array.prototype.forEach.call(document.querySelectorAll("[data-resolve]"), function (b) {
+        b.addEventListener("click", function () { api("/admin/v1/conflicts/" + b.getAttribute("data-resolve") + "/resolve", { method: "POST" }).then(load); });
+      });
+    });
+
+    api("/admin/v1/versions").then(function (r) {
+      $("versions").innerHTML = "<tr><th>Version</th><th>Created</th><th>Status</th><th>Pages</th><th>Chunks</th><th>Note</th></tr>" + r.versions.map(function (v) {
+        return "<tr><td>v" + v.id + "</td><td>" + when(v.created_at) + '</td><td class="st-' + esc(v.status) + '">' + esc(v.status) + "</td><td>" + v.n_pages + "</td><td>" + v.n_chunks + "</td><td>" + esc(v.note) + "</td></tr>";
+      }).join("");
+    });
+  }
+
+  function errors(runId) {
+    api("/admin/v1/runs/" + runId + "/errors").then(function (r) {
+      $("errHint").textContent = "Run #" + runId + ": " + r.errors.length + " entries";
+      $("errors").innerHTML = "<tr><th>Kind</th><th>URL</th><th>Detail</th></tr>" + r.errors.map(function (e) {
+        return "<tr><td>" + esc(e.kind) + "</td><td><code>" + esc(e.url) + "</code></td><td>" + esc(e.detail) + "</td></tr>";
+      }).join("");
+    });
+  }
+
+  $("crawl").addEventListener("click", function () {
+    api("/admin/v1/crawl", { method: "POST", body: "{}" }).then(function () { say("Full crawl started."); setTimeout(load, 800); }).catch(function (e) { say(e.message); });
+  });
+  $("crawlUrls").addEventListener("click", function () {
+    var urls = $("urls").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!urls.length) return say("Enter at least one URL.");
+    api("/admin/v1/crawl", { method: "POST", body: JSON.stringify({ urls: urls }) }).then(function () { say("Refreshing " + urls.length + " URL(s)."); setTimeout(load, 800); }).catch(function (e) { say(e.message); });
+  });
+  $("importDemo").addEventListener("click", function () {
+    var p = prompt("Folder on the server with saved .html/.pdf pages:", "demo_corpus");
+    if (!p) return;
+    api("/admin/v1/import", { method: "POST", body: JSON.stringify({ path: p }) }).then(function (r) { say("Import finished: " + (r.run.message || r.run.status)); load(); }).catch(function (e) { say(e.message); });
+  });
+  $("rollback").addEventListener("click", function () {
+    if (!confirm("Switch the live index back to the previous version?")) return;
+    api("/admin/v1/rollback", { method: "POST" }).then(function (r) { say("Index v" + r.live + " is live again."); load(); }).catch(function (e) { say(e.message); });
+  });
+  $("reload").addEventListener("click", load);
+
+  function start() { $("login").hidden = true; $("app").hidden = false; load(); }
+  if (token) start(); else showLogin();
+})();
+</script>
+</body>
+</html>

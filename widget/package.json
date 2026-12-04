@@ -1,0 +1,13 @@
+{
+  "name": "@saathi/widget",
+  "version": "1.0.0",
+  "description": "AU Saathi conversational search widget: a dependency-free <saathi-chat> web component.",
+  "main": "saathi-widget.js",
+  "files": ["saathi-widget.js", "README.md"],
+  "scripts": {
+    "prepack": "cp ../backend/src/saathi/static/widget.js saathi-widget.js"
+  },
+  "keywords": ["web-component", "chat", "search", "banking"],
+  "license": "UNLICENSED",
+  "private": true
+}

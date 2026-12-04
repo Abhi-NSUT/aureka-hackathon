@@ -1,0 +1,90 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from saathi.api import create_app
+from saathi.config import Settings
+
+from .conftest import DEMO
+
+KEY = {"X-Saathi-Key": "pk_demo_123"}
+ADMIN = {"Authorization": "Bearer test-admin"}
+
+
+@pytest.fixture
+def client(tmp_path):
+    s = Settings(_env_file=None, data_dir=tmp_path, refresh_hour_ist=-1, admin_token="test-admin",
+                 rate_limit_per_min=600)
+    app = create_app(s)
+    app.state.svc.pipeline.import_dir(DEMO)
+    with TestClient(app) as c:
+        yield c
+
+
+def test_health(client):
+    r = client.get("/healthz").json()
+    assert r["ok"] and r["index_version"] == 1 and r["llm"] == "offline"
+
+
+def test_chat_requires_key(client):
+    assert client.post("/v1/chat", json={"message": "hi"}).status_code == 401
+
+
+def test_chat_json(client):
+    r = client.post("/v1/chat", headers=KEY, json={"message": "What are the FD interest rates?", "stream": False})
+    body = r.json()
+    assert r.status_code == 200 and body["outcome"] == "answered" and body["citations"]
+    assert body["session_id"]
+
+
+def test_chat_stream_events(client):
+    with client.stream("POST", "/v1/chat", headers=KEY, json={"message": "How do I block a lost card?"}) as r:
+        raw = "".join(r.iter_text())
+    events = [line.split(": ", 1)[1] for line in raw.splitlines() if line.startswith("event: ")]
+    assert events[0] == "meta" and events[-1] == "done" and "citations" in events and "delta" in events
+    text = "".join(json.loads(line[6:]) for line in raw.splitlines()
+                   if line.startswith("data: ") and raw.splitlines()[raw.splitlines().index(line) - 1] == "event: delta")
+    assert "Block" in text
+
+
+def test_search(client):
+    r = client.get("/v1/search", params={"q": "credit card annual fee"}, headers=KEY).json()
+    assert r["results"][0]["url"].endswith("credit-cards")
+
+
+def test_feedback_masks_pii(client):
+    r = client.post("/v1/feedback", headers=KEY,
+                    json={"session_id": "s", "message_id": "m", "rating": -1, "reason": "my otp is 123456"})
+    assert r.json()["ok"]
+    row = client.app.state.svc.db.one("SELECT reason FROM feedback")
+    assert "123456" not in row["reason"]
+
+
+def test_rate_limit(tmp_path):
+    s = Settings(_env_file=None, data_dir=tmp_path, refresh_hour_ist=-1, rate_limit_per_min=3)
+    with TestClient(create_app(s)) as c:
+        codes = [c.get("/v1/search", params={"q": "fd"}, headers=KEY).status_code for _ in range(8)]
+    assert 429 in codes
+
+
+def test_admin_requires_token(client):
+    assert client.get("/admin/v1/status").status_code == 401
+
+
+def test_admin_status_conflicts_and_rollback(client):
+    st = client.get("/admin/v1/status", headers=ADMIN).json()
+    assert st["pages"] == 11 and st["open_conflicts"] >= 1 and st["paid_calls_allowed"] is False
+    conf = client.get("/admin/v1/conflicts", headers=ADMIN).json()["conflicts"]
+    assert conf[0]["detail"]["attribute"] == "interest rate"
+    assert client.post("/admin/v1/rollback", headers=ADMIN).status_code == 409  # only one version so far
+    client.post("/admin/v1/import", headers=ADMIN, json={"path": str(DEMO)})
+    assert client.post("/admin/v1/rollback", headers=ADMIN).json()["live"] == 1
+
+
+def test_config_versions_and_rollback(client):
+    client.put("/admin/v1/config", headers=ADMIN, json={"body": {"brandColor": "#111111"}})
+    client.put("/admin/v1/config", headers=ADMIN, json={"body": {"brandColor": "#222222"}})
+    assert client.get("/v1/config", headers=KEY).json()["brandColor"] == "#222222"
+    client.post("/admin/v1/config/rollback", headers=ADMIN)
+    assert client.get("/v1/config", headers=KEY).json()["brandColor"] == "#111111"

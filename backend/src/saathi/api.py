@@ -1,0 +1,335 @@
+"""HTTP API.
+
+Public (needs a publishable key + allowed origin):   /v1/chat (SSE or JSON), /v1/search, /v1/feedback,
+                                                       /v1/suggestions
+Admin (Bearer token):                                 /admin/v1/*
+Static:                                               /widget/v1/widget.js, /admin, / (demo host page)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field
+
+from .answer.engine import AnswerEngine
+from .config import Settings, get_settings
+from .db import DB
+from .index.embeddings import make_embedder
+from .index.store import IndexStore
+from .ingest.pipeline import CrawlPipeline
+from .llm import make_llm
+from .safety.ratelimit import RateLimiter
+
+log = logging.getLogger("saathi.api")
+STATIC = Path(__file__).parent / "static"
+IST = timezone(timedelta(hours=5, minutes=30))
+API_VERSION = "1.0.0"
+
+
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    session_id: str | None = Field(default=None, max_length=64)
+    lang: Literal["en", "hi", "hinglish", "auto"] = "auto"
+    stream: bool = True
+
+
+class FeedbackIn(BaseModel):
+    session_id: str = Field(max_length=64)
+    message_id: str = Field(max_length=64)
+    rating: Literal[-1, 1]
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class CrawlIn(BaseModel):
+    urls: list[str] | None = None
+
+
+class ImportIn(BaseModel):
+    path: str
+
+
+class ConfigIn(BaseModel):
+    body: dict
+    note: str = ""
+
+
+class Services:
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.db = DB(settings.db_path)
+        self.store = IndexStore(self.db, make_embedder(settings))
+        self.pipeline = CrawlPipeline(settings, self.db, self.store)
+        self.engine = AnswerEngine(settings, self.db, self.store, make_llm(settings))
+        self.limiter = RateLimiter(settings.rate_limit_per_min)
+        self.started = time.time()
+        self.crawl_task: asyncio.Task | None = None
+
+
+async def _scheduler(svc: Services) -> None:
+    """Nightly refresh at refresh_hour_ist. In production this is an EventBridge schedule."""
+    hour = svc.settings.refresh_hour_ist
+    while True:
+        now = datetime.now(IST)
+        nxt = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+        if nxt <= now:
+            nxt += timedelta(days=1)
+        await asyncio.sleep((nxt - now).total_seconds())
+        if svc.pipeline.running is None:
+            log.info("scheduled refresh starting")
+            await svc.pipeline.crawl(trigger="schedule")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        svc = app.state.svc
+        task = asyncio.create_task(_scheduler(svc)) if settings.refresh_hour_ist >= 0 else None
+        yield
+        if task:
+            task.cancel()
+
+    app = FastAPI(title="AU Saathi API", version=API_VERSION, lifespan=lifespan,
+                  description="Grounded conversational search over approved website content.")
+    app.state.svc = Services(settings)
+    app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["GET", "POST", "PUT"],
+                       allow_headers=["*"], max_age=3600)
+
+    def svc() -> Services:
+        return app.state.svc
+
+    # ------------------------------------------------------------------ auth
+    def public_client(request: Request, x_saathi_key: str | None = Header(default=None)) -> str:
+        key = x_saathi_key or request.query_params.get("key")
+        if key not in settings.public_keys:
+            raise HTTPException(401, "missing or unknown publishable key")
+        origin = request.headers.get("origin")
+        if origin and "*" not in settings.allowed_origins and origin not in settings.allowed_origins:
+            raise HTTPException(403, "origin not allowed")
+        client = request.client.host if request.client else "unknown"
+        ok, wait = svc().limiter.allow(f"{key}:{client}")
+        if not ok:
+            raise HTTPException(429, f"too many requests, retry in {wait:.0f}s", headers={"Retry-After": str(int(wait) + 1)})
+        return client
+
+    def admin(authorization: str | None = Header(default=None)) -> None:
+        if authorization != f"Bearer {settings.admin_token}":
+            raise HTTPException(401, "admin token required")
+
+    # ------------------------------------------------------------------ public API
+    @app.get("/healthz")
+    def healthz():
+        s = svc()
+        return {"ok": True, "version": API_VERSION, "index_version": s.db.live_version(),
+                "llm": settings.llm_provider, "uptime_s": int(time.time() - s.started)}
+
+    @app.post("/v1/chat")
+    async def chat(body: ChatIn, client: str = Depends(public_client)):
+        sid = body.session_id or uuid.uuid4().hex
+        lang = None if body.lang == "auto" else body.lang
+        try:
+            ans = await asyncio.wait_for(asyncio.to_thread(svc().engine.answer, sid, body.message, lang), timeout=25)
+        except asyncio.TimeoutError:
+            raise HTTPException(504, "the assistant took too long; please try again or use search")
+        payload = ans.to_dict() | {"session_id": sid}
+        if not body.stream:
+            return payload
+
+        async def events():
+            meta = {k: payload[k] for k in ("id", "session_id", "intent", "lang", "outcome", "confidence")}
+            yield f"event: meta\ndata: {json.dumps(meta)}\n\n"
+            words = ans.text.split(" ")
+            for i in range(0, len(words), 4):  # answer is verified first, then streamed
+                yield f"event: delta\ndata: {json.dumps(' '.join(words[i:i + 4]) + (' ' if i + 4 < len(words) else ''))}\n\n"
+                await asyncio.sleep(0.01)
+            yield f"event: citations\ndata: {json.dumps(payload['citations'])}\n\n"
+            yield f"event: done\ndata: {json.dumps({'suggestions': ans.suggestions, 'latency_ms': ans.latency_ms})}\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/v1/search")
+    def search(q: str = Query(min_length=1, max_length=300), k: int = Query(5, ge=1, le=10),
+               client: str = Depends(public_client)):
+        idx = svc().store.live()
+        if not idx:
+            return {"results": []}
+        seen, results = set(), []
+        for h in idx.search(q, k=k * 2):
+            if h.chunk.url in seen:
+                continue
+            seen.add(h.chunk.url)
+            results.append({"url": h.chunk.url, "title": h.chunk.title, "section": h.chunk.section,
+                            "snippet": h.chunk.text[:220], "score": round(h.score, 4)})
+        return {"results": results[:k]}
+
+    @app.post("/v1/feedback")
+    def feedback(body: FeedbackIn, client: str = Depends(public_client)):
+        from .safety.pii import mask
+
+        svc().db.execute("INSERT INTO feedback (ts, session, message_id, rating, reason) VALUES (?, ?, ?, ?, ?)",
+                         (time.time(), body.session_id[:16], body.message_id, body.rating,
+                          mask(body.reason).text if body.reason else None))
+        return {"ok": True}
+
+    @app.get("/v1/suggestions")
+    def suggestions(lang: Literal["en", "hi", "hinglish"] = "en", client: str = Depends(public_client)):
+        journeys = {
+            "en": [
+                {"title": "Open an account", "steps": ["What documents are required to open an account?",
+                                                      "How does Video KYC work?", "What is the minimum balance?"]},
+                {"title": "Find charges", "steps": ["Where can I find the schedule of charges?",
+                                                   "What are the debit card charges?"]},
+                {"title": "Compare products", "steps": ["Compare the credit cards", "What are the FD interest rates?"]},
+                {"title": "Get help", "steps": ["My card is lost, what should I do?", "How do I raise a complaint?"]},
+            ],
+            "hinglish": [
+                {"title": "Account kholein", "steps": ["Account kholne ke liye kya documents chahiye?",
+                                                      "Video KYC kaise hota hai?"]},
+                {"title": "Charges dekhein", "steps": ["Charges ki list kahan hai?"]},
+                {"title": "Madad", "steps": ["Card kho gaya, kya karun?", "Shikayat kaise karein?"]},
+            ],
+            "hi": [
+                {"title": "खाता खोलें", "steps": ["खाता खोलने के लिए कौन से दस्तावेज़ चाहिए?"]},
+                {"title": "मदद", "steps": ["कार्ड खो गया, क्या करें?", "शिकायत कैसे करें?"]},
+            ],
+        }[lang]
+        return {"questions": svc().engine._default_suggestions(lang), "journeys": journeys}
+
+    # ------------------------------------------------------------------ admin API
+    @app.get("/admin/v1/status", dependencies=[Depends(admin)])
+    def status():
+        s = svc()
+        db = s.db
+        last_ok = db.one("SELECT * FROM crawl_runs WHERE status IN ('ok','partial') ORDER BY id DESC LIMIT 1")
+        stale_before = time.time() - settings.stale_after_days * 86400
+        return {
+            "index_version": db.live_version(),
+            "pages": db.one("SELECT COUNT(*) n FROM pages WHERE status='ok'")["n"],
+            "pages_by_status": db.all("SELECT status, COUNT(*) n FROM pages GROUP BY status"),
+            "chunks": (db.one("SELECT n_chunks FROM index_versions WHERE status='live'") or {}).get("n_chunks", 0),
+            "running_crawl": s.pipeline.running,
+            "last_successful_run": last_ok,
+            "open_conflicts": db.one("SELECT COUNT(*) n FROM conflicts WHERE status='open' AND version_id=?",
+                                     (db.live_version() or -1,))["n"],
+            "stale_pages": db.one("SELECT COUNT(*) n FROM pages WHERE status='ok' AND last_changed < ?",
+                                  (stale_before,))["n"],
+            "chats_24h": db.all("SELECT outcome, COUNT(*) n, CAST(AVG(latency_ms) AS INT) avg_ms FROM chat_log "
+                                "WHERE ts > ? GROUP BY outcome", (time.time() - 86400,)),
+            "feedback": db.one("SELECT SUM(rating=1) up, SUM(rating=-1) down FROM feedback"),
+            "llm_provider": settings.llm_provider,
+            "paid_calls_allowed": settings.allow_paid_calls,
+        }
+
+    @app.post("/admin/v1/crawl", dependencies=[Depends(admin)], status_code=202)
+    async def start_crawl(body: CrawlIn | None = None):
+        s = svc()
+        if s.pipeline.running is not None:
+            raise HTTPException(409, f"crawl {s.pipeline.running} already running")
+        s.crawl_task = asyncio.create_task(s.pipeline.crawl(trigger="admin", urls=body.urls if body else None))
+        await asyncio.sleep(0)
+        return {"accepted": True}
+
+    @app.get("/admin/v1/runs", dependencies=[Depends(admin)])
+    def runs(limit: int = 20):
+        return {"runs": svc().db.all("SELECT * FROM crawl_runs ORDER BY id DESC LIMIT ?", (limit,))}
+
+    @app.get("/admin/v1/runs/{run_id}/errors", dependencies=[Depends(admin)])
+    def run_errors(run_id: int):
+        return {"errors": svc().db.all("SELECT url, kind, detail FROM crawl_errors WHERE run_id=? LIMIT 500", (run_id,))}
+
+    @app.get("/admin/v1/conflicts", dependencies=[Depends(admin)])
+    def conflicts():
+        db = svc().db
+        rows = db.all("SELECT id, subject, attribute, detail_json, status FROM conflicts WHERE version_id=? ORDER BY id",
+                      (db.live_version() or -1,))
+        return {"conflicts": [r | {"detail": json.loads(r.pop("detail_json"))} for r in rows]}
+
+    @app.post("/admin/v1/conflicts/{cid}/resolve", dependencies=[Depends(admin)])
+    def resolve_conflict(cid: int):
+        svc().db.execute("UPDATE conflicts SET status='resolved' WHERE id=?", (cid,))
+        return {"ok": True}
+
+    @app.get("/admin/v1/versions", dependencies=[Depends(admin)])
+    def versions():
+        return {"versions": svc().db.all("SELECT * FROM index_versions ORDER BY id DESC LIMIT 20")}
+
+    @app.post("/admin/v1/rollback", dependencies=[Depends(admin)])
+    def rollback():
+        try:
+            return {"live": svc().store.rollback()}
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+
+    @app.post("/admin/v1/import", dependencies=[Depends(admin)])
+    def import_pages(body: ImportIn):
+        p = Path(body.path).expanduser()
+        if not p.is_dir():
+            raise HTTPException(400, "path must be a directory on the server")
+        run_id = svc().pipeline.import_dir(p)
+        return {"run": svc().db.one("SELECT * FROM crawl_runs WHERE id=?", (run_id,))}
+
+    @app.get("/admin/v1/config", dependencies=[Depends(admin)])
+    def get_config():
+        return {"versions": [r | {"body": json.loads(r.pop("body_json"))}
+                             for r in svc().db.all("SELECT * FROM config_versions ORDER BY id DESC LIMIT 20")]}
+
+    @app.put("/admin/v1/config", dependencies=[Depends(admin)])
+    def put_config(cfg: ConfigIn):
+        """Store a new config version (branding, greeting, thresholds) as live; the previous one is kept."""
+        db = svc().db
+        with db.tx() as c:
+            c.execute("UPDATE config_versions SET status='previous' WHERE status='live'")
+            cur = c.execute("INSERT INTO config_versions (created_at, author, status, body_json, note) VALUES (?, 'admin', 'live', ?, ?)",
+                            (time.time(), json.dumps(cfg.body), cfg.note))
+        return {"live": cur.lastrowid}
+
+    @app.post("/admin/v1/config/rollback", dependencies=[Depends(admin)])
+    def rollback_config():
+        db = svc().db
+        prev = db.one("SELECT id FROM config_versions WHERE status='previous' ORDER BY id DESC LIMIT 1")
+        if not prev:
+            raise HTTPException(409, "no previous config version")
+        with db.tx() as c:
+            c.execute("UPDATE config_versions SET status='retired' WHERE status='live'")
+            c.execute("UPDATE config_versions SET status='live' WHERE id=?", (prev["id"],))
+        return {"live": prev["id"]}
+
+    @app.get("/v1/config")
+    def public_config(client: str = Depends(public_client)):
+        """Widget branding and behaviour, from the live config version."""
+        return {"version": API_VERSION} | svc().db.live_config()
+
+    # ------------------------------------------------------------------ static
+    @app.get("/widget/v1/widget.js")
+    def widget_js():
+        return FileResponse(STATIC / "widget.js", media_type="application/javascript",
+                            headers={"Cache-Control": "public, max-age=300"})
+
+    @app.get("/admin")
+    def admin_page():
+        return FileResponse(STATIC / "admin.html")
+
+    @app.get("/")
+    def demo_page():
+        return FileResponse(STATIC / "demo.html")
+
+    @app.exception_handler(Exception)
+    async def unhandled(request: Request, exc: Exception):
+        log.exception("unhandled error")
+        return JSONResponse({"detail": "Something went wrong. Please try again."}, status_code=500)
+
+    return app

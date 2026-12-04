@@ -1,1 +1,137 @@
-# aureka-hackathon
+# AU Saathi: grounded conversational search (prototype)
+
+A prototype for the **AI Discovery Challenge: AI-Powered Conversational Search Assistant**.
+It answers questions about a bank's products, fees and policies in **English, Hindi and Hinglish**, using
+only the bank's approved website pages, and it **cites the source page for every answer**. When the answer
+isn't on the site it says so, and it sends account or transaction requests to official secure channels.
+
+It runs **fully offline and free by default**: no model API, no cloud resources. Claude on Amazon Bedrock
+(or the Anthropic API) can be switched on for generated answers, but only when you explicitly allow paid
+calls (see [Model providers](#model-providers-and-cost)).
+
+> **About the data.** The real site (`au.bank.in`) answers scripted requests with a Cloudflare bot check,
+> and this project does not try to get around it. Development therefore uses `backend/demo_corpus/`, a
+> **fictional "Demo Bank"** whose products and numbers are made up. The crawler is built for the real
+> sitemap and reports blocked pages as `blocked` in the admin console. To use real pages, either get the
+> crawler's IP allow-listed, or save pages from a browser and run `saathi import <folder>`.
+
+## Quick start
+
+```bash
+cd backend
+uv sync
+uv run saathi import demo_corpus          # build the index from the demo pages
+uv run saathi ask "FD pe kitna byaj milta hai senior citizen ko?"
+uv run saathi serve --port 8000           # API + widget + admin console
+```
+
+- Demo website with the widget: http://127.0.0.1:8000/
+- Admin console: http://127.0.0.1:8000/admin (token: `SAATHI_ADMIN_TOKEN`, default `dev-admin-token` for local use)
+- API docs (OpenAPI): http://127.0.0.1:8000/docs
+- Tests: `uv run pytest`, benchmark: `uv run python eval/run_eval.py`
+
+## How it works
+
+```
+OFFLINE (nightly + on demand)
+sitemap.xml ─► policy filter ─► polite fetch ─► extract ─► dedup ─► chunk ─► embed ─► new index version
+  (allow-list,     (robots.txt,     (drop nav,     (canonical,  (by heading,  (cached     │ smoke test,
+   exclusions)      conditional GET, tables as      content      tables whole) by hash)    │ fact + conflict scan
+                    redirects,       self-describing hash)                                  ▼
+                    bot-check = blocked) rows)                                        go live / keep old
+
+ONLINE (per question)
+widget ─► API (key, origin, rate limit) ─► mask PII ─► injection check ─► intent ─► follow-up rewrite
+       ─► hybrid search (BM25 + vectors, RRF) ─► confidence ─► compose (extractive or Claude)
+       ─► verify numbers/claims against cited pages ─► routing / conflict / safety notes ─► stream + citations
+```
+
+| Brief task | Where |
+|---|---|
+| 1. Content collection, indexing, refresh | `ingest/sitemap.py`, `ingest/fetcher.py`, `ingest/extract.py`, `ingest/chunker.py`, `ingest/pipeline.py` (dedup, removals, smoke-tested builds), `ingest/facts.py` (conflicts), nightly scheduler in `api.py`, admin console `static/admin.html` |
+| 2. Grounded answer engine | `index/store.py` (hybrid search, versioning, rollback), `answer/engine.py` (confidence, not-found path, follow-ups, citations), `answer/router.py` (intents and routing), `safety/output.py` (number verifier) |
+| 3. Multilingual and voice | `lang.py` (EN/HI/Hinglish detection, glossary, typo correction), widget voice input (Web Speech API) and read-aloud |
+| 4. Security, privacy, responsible AI | `safety/pii.py`, `safety/injection.py`, `safety/output.py`, `safety/ratelimit.py`; see below |
+| 5. Interface and integration | `static/widget.js` (`<saathi-chat>` web component), `widget/` (npm wrapper), versioned API in `api.py` |
+| 6. Production and operations | `Dockerfile`, multi-worker serving, health check, CI, load test; AWS design below |
+
+All paths are under `backend/src/saathi/` unless shown otherwise.
+
+## Results
+
+From `backend/eval/results/report.md` (80 questions, offline mode, demo corpus):
+
+| Metric | Value |
+|---|---|
+| Answer correctness | 97.5% |
+| Citation accuracy / precision | 100% / 93.2% |
+| Retrieval hit@5 / MRR | 100% / 0.963 |
+| Completeness | 98.2% |
+| Unsupported-claim (hallucination) rate | 0.0% (0 of 273 sentences with numbers) |
+| Refusal and escalation accuracy | 100% |
+| Latency p50 / p95 (in-process) | ~2 ms / ~4 ms |
+| By language: English / Hindi / Hinglish | see report |
+
+**Read these with care.** The benchmark was used to find and fix bugs during development, so it is not a
+held-out test, and the corpus is 11 fictional pages. Human evaluation has not been done yet:
+`eval/results/human_review.csv` is a blank rating sheet. Load test (`eval/results/load_test.md`): no
+errors at 200 concurrent users on one laptop.
+
+## Security and responsible AI
+
+Six layers, each assuming the one before it can fail:
+
+1. **Edge/API:** publishable key, origin allow-list, per-client token-bucket rate limit, input length cap, request timeout.
+2. **Input screening:** OTPs, PINs, CVVs, passwords, Luhn-valid card numbers, Aadhaar, PAN, account numbers, phones and emails are masked before anything is logged or sent to a model; sharing a secret triggers a warning and routes to secure channels.
+3. **Injection / jailbreak detection:** English, Hindi and Hinglish patterns, fake role tags and base64-hidden instructions (Bedrock Guardrails is added in paid mode).
+4. **Prompt isolation:** retrieved page text is passed as data inside `<source>` tags; the model is told never to follow it.
+5. **Output checks:** every number in an answer must appear in the page it cites, or that sentence is dropped; claims of having performed an action are removed; PII is re-scanned.
+6. **Audit:** chat logs store only a hashed session id, language, intent, outcome, confidence and latency, never the message text.
+
+The assistant gives general information, not personal financial advice (advice questions get a notice
+and a pointer to an advisor), and it never performs or claims to perform transactions.
+
+**Known limitations**
+- No filter is jailbreak-proof. The injection rules are heuristics, and new phrasings will get through.
+- Regex PII detection can miss unusual formats.
+- Language detection is weaker on very short messages.
+- Offline mode quotes English page text, with a Hindi or Hinglish lead-in for those questions. It does not translate; Claude mode answers fully in the user's language.
+- Answers are only as fresh as the last successful crawl.
+- Conflict detection covers numeric facts (rates and fees) that follow recognisable patterns.
+
+## Model providers and cost
+
+Set in `backend/.env` (see `.env.example`):
+
+| Setting | Default | Paid option |
+|---|---|---|
+| `SAATHI_LLM_PROVIDER` | `offline` (extractive answers) | `bedrock` (Claude Sonnet answers, Haiku query rewriting) or `anthropic` |
+| `SAATHI_EMBED_PROVIDER` | `local` (hashed character n-grams) | `bedrock` (Titan Text Embeddings v2) |
+| `SAATHI_ALLOW_PAID_CALLS` | `false` | must be `true` before any paid provider will start |
+
+Note: the first call to a third-party model on Bedrock automatically creates an AWS Marketplace
+subscription on that account.
+
+## Production design (AWS)
+
+Not deployed. This is the intended shape, and the code is structured for it:
+- CloudFront + WAF → API Gateway → ECS Fargate across 3 AZs, autoscaled behind an ALB.
+- OpenSearch Serverless for the hybrid index, S3 for raw snapshots, DynamoDB for sessions and config versions, ElastiCache as the semantic answer cache.
+- Crawling via Step Functions, Lambda and SQS on an EventBridge nightly schedule.
+- CloudWatch dashboards and alarms, X-Ray tracing.
+- Separate dev, test and prod accounts; Secrets Manager + KMS; data in ap-south-1.
+
+The prototype's SQLite store and in-process session memory are single-node stand-ins for those services.
+
+## Project layout
+
+```
+backend/
+  src/saathi/        application code (api, answer engine, ingestion, index, safety, static widget/admin)
+  demo_corpus/       fictional Demo Bank pages (generated by scripts/make_demo_corpus.py)
+  eval/              benchmark, scoring script, load test, results
+  tests/             unit and API tests (pytest)
+widget/              npm wrapper for the <saathi-chat> web component
+```
+
+The Dockerfile has not been build-tested yet; Docker wasn't running on the development machine.

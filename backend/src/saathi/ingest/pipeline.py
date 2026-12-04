@@ -132,6 +132,8 @@ class CrawlPipeline:
                              "No URLs discovered (sitemap unreachable or blocked). Live index unchanged.")
                 return run_id
 
+            processed: set[str] = set()
+
             async def one(url: str, lastmod: str | None) -> None:
                 prev = self.db.one("SELECT etag, last_modified FROM pages WHERE url=? AND status='ok'", (url,))
                 res = await fetcher.fetch(url, prev["etag"] if prev else None, prev["last_modified"] if prev else None)
@@ -172,6 +174,10 @@ class CrawlPipeline:
                 if canonical != final and self.policy.allowed(canonical)[0]:
                     self.db.execute("INSERT OR REPLACE INTO url_aliases (alias, url) VALUES (?, ?)", (final, canonical))
                     final = canonical
+                if final in processed:  # e.g. a redirect and its target both listed in the sitemap
+                    stats["duplicates"] += 1
+                    return
+                processed.add(final)
                 outcome = self._upsert_page(final, page, "crawl", res.etag, res.last_modified, lastmod)
                 stats[{"changed": "changed", "unchanged": "unchanged", "duplicate": "duplicates"}[outcome]] += 1
 

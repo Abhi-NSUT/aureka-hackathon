@@ -1,0 +1,103 @@
+import asyncio
+
+from saathi.ingest.chunker import chunk_sections
+from saathi.ingest.extract import extract_html
+from saathi.ingest.facts import extract_facts, find_conflicts
+from saathi.ingest.sitemap import UrlPolicy, normalize_url, parse_sitemap
+
+from .conftest import DEMO, HOST
+
+
+def test_normalize_url_strips_tracking_and_trailing_slash():
+    assert normalize_url("HTTP://WWW.Bank.test/fd/?utm_source=x&b=2&a=1#top") == "https://www.bank.test/fd?a=1&b=2"
+    assert normalize_url("https://www.bank.test/") == "https://www.bank.test/"
+
+
+def test_url_policy():
+    pol = UrlPolicy(["www.bank.test"], [r"/login"])
+    assert pol.allowed("https://www.bank.test/savings")[0]
+    assert not pol.allowed("https://evil.test/savings")[0]
+    assert not pol.allowed("https://www.bank.test/login")[0]
+
+
+def test_parse_sitemap_index_and_urlset():
+    pages, children = parse_sitemap("<sitemapindex><sitemap><loc>https://x/a.xml</loc></sitemap></sitemapindex>")
+    assert children == ["https://x/a.xml"] and pages == []
+    pages, _ = parse_sitemap("<urlset><url><loc>https://x/p</loc><lastmod>2026-01-01</lastmod></url></urlset>")
+    assert pages[0].url == "https://x/p" and pages[0].lastmod == "2026-01-01"
+
+
+def test_extract_drops_boilerplate_and_keeps_table_rows():
+    html = (DEMO / "fixed-deposit.html").read_text()
+    page = extract_html(html)
+    text = page.text
+    assert page.title == "Fixed Deposit"
+    assert "cookies" not in text.lower() and "analytics" not in text and "All rights reserved" not in text
+    assert "Tenure: 1 year | Interest rate (General): 7.25% | Interest rate (Senior citizen): 7.75%" in text
+    assert page.canonical == "https://demo-bank.example/fixed-deposit"
+
+
+def test_hindi_page_language():
+    assert extract_html((DEMO / "bachat-khata.html").read_text()).lang == "hi"
+
+
+def test_chunks_respect_size_and_carry_tables_whole_rows():
+    page = extract_html((DEMO / "fixed-deposit.html").read_text())
+    chunks = chunk_sections("u", page.title, page.sections, max_words=60, overlap_words=10)
+    assert all(len(c.text.split()) <= 90 for c in chunks)
+    rows = [line for c in chunks for line in c.text.split("\n") if line.startswith("Tenure:")]
+    assert len(rows) == 5  # every table row survives intact
+
+
+def test_conflict_detection_between_pages():
+    facts = extract_facts("a", "Fixed Deposit", "Tenure: 1 year | Interest rate (General): 7.25%")
+    facts += extract_facts("b", "FAQ", "The interest rate for a 1 year FD for general customers is 7.10%.")
+    conflicts = find_conflicts(facts)
+    assert len(conflicts) == 1
+    assert {v["value"] for v in conflicts[0]["values"]} == {"7.25%", "7.10%"}
+
+
+def test_crawl_end_to_end(pipeline, db, store):
+    run_id = asyncio.run(pipeline.crawl())
+    run = db.one("SELECT * FROM crawl_runs WHERE id=?", (run_id,))
+    pages = {r["url"] for r in db.all("SELECT url FROM pages WHERE status='ok'")}
+    errors = {(r["url"].rsplit("/", 1)[-1], r["kind"]) for r in db.all("SELECT url, kind FROM crawl_errors")}
+
+    assert pages == {f"{HOST}/savings", f"{HOST}/fd", f"{HOST}/charges"}
+    assert run["duplicates"] == 2          # /copy-of-savings (same content) and /old-fd (redirect to /fd)
+    assert run["blocked"] == 1             # bot challenge recorded, not bypassed
+    assert ("blocked", "blocked") in errors
+    assert ("gone", "not_found") in errors
+    assert ("secret", "disallowed") in errors  # robots.txt respected
+    assert ("login", "excluded") in errors      # exclusion rule
+    assert run["status"] == "partial" and run["index_version"]
+    # /old-fd redirects to /fd and is recorded as an alias
+    assert db.one("SELECT url FROM url_aliases WHERE alias=?", (f"{HOST}/old-fd",))["url"] == f"{HOST}/fd"
+    # FD rate stated differently on two pages -> conflict flagged
+    assert db.one("SELECT COUNT(*) n FROM conflicts")["n"] == 1
+    assert store.live().search("savings account minimum balance")[0].chunk.url == f"{HOST}/savings"
+
+
+def test_recrawl_unchanged_then_rollback(pipeline, db, store):
+    asyncio.run(pipeline.crawl())
+    r2 = asyncio.run(pipeline.crawl())
+    run = db.one("SELECT * FROM crawl_runs WHERE id=?", (r2,))
+    assert run["changed"] == 0 and run["unchanged"] == 3 and run["duplicates"] == 2
+    v_live = db.live_version()
+    v_prev = store.rollback()
+    assert v_prev < v_live and db.live_version() == v_prev
+
+
+def test_failed_build_keeps_live_index(pipeline, db, store, monkeypatch):
+    asyncio.run(pipeline.crawl())
+    live = db.live_version()
+    db.execute("UPDATE pages SET status='removed' WHERE url != ?", (f"{HOST}/charges",))
+    vid, msg = pipeline.build_version()
+    assert vid is None and "unchanged" in msg
+    assert db.live_version() == live
+
+
+def test_import_demo_corpus(demo_store, db):
+    run = db.one("SELECT * FROM crawl_runs ORDER BY id DESC LIMIT 1")
+    assert run["status"] == "ok" and run["fetched"] == 11
+    assert db.one("SELECT COUNT(*) n FROM conflicts")["n"] >= 1

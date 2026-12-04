@@ -1,0 +1,102 @@
+"""Language detection (English / Hindi / Hinglish), tokenisation, and query normalisation:
+Hindi and Hinglish banking words are mapped to the English terms used on the website, and
+misspellings are corrected against the index vocabulary."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from difflib import get_close_matches
+
+DEVANAGARI = re.compile(r"[ऀ-ॿ]")
+TOKEN_RX = re.compile(r"[ऀ-ॿ]+|[a-z0-9₹%]+(?:\.[0-9]+)?", re.I)
+
+# Common Roman-script Hindi function words; their density marks a message as Hinglish.
+HINGLISH_MARKERS = {
+    "kya", "hai", "hain", "h", "kaise", "kitna", "kitni", "kitne", "ke", "ki", "ka", "ko", "se", "liye", "lie",
+    "mujhe", "mera", "meri", "mere", "chahiye", "nahi", "nhi", "kaun", "kaunsa", "konsa", "mein", "me", "karna",
+    "karu", "karun", "kar", "kare", "karein", "bhi", "aur", "ya", "batao", "bataiye", "btao", "hota", "hoti",
+    "hoga", "milta", "milti", "milega", "sakta", "sakte", "sakti", "kab", "kahan", "kyu", "kyun", "apna", "apne",
+    "wala", "wali", "raha", "rahi", "ho", "gaya", "gayi", "tha", "thi", "yeh", "ye", "woh", "wo", "iska", "uska",
+    "par", "pe", "hum", "aap", "tum", "jaankari", "jankari", "kripya", "plz",
+}
+
+# Hindi / Hinglish -> English search terms (as used on bank web pages).
+GLOSSARY: dict[str, str] = {
+    # Roman Hindi
+    "byaj": "interest", "byaaj": "interest", "biyaj": "interest", "khata": "account", "khaata": "account",
+    "khate": "account", "kholna": "open", "kholne": "open", "kholu": "open", "khole": "open",
+    "shulk": "charges", "fees": "fee", "charge": "charges", "dastavez": "documents", "dastavej": "documents",
+    "kagaz": "documents", "kagzat": "documents", "kaagaz": "documents", "documents": "documents",
+    "paisa": "money", "paise": "money", "rakam": "amount", "jama": "deposit", "nikasi": "withdrawal",
+    "nikalna": "withdraw", "karz": "loan", "karza": "loan", "rin": "loan", "ghar": "home", "makan": "home",
+    "gaadi": "car", "gadi": "car", "suvidha": "facility", "yojana": "scheme", "niyam": "rules",
+    "patrata": "eligibility", "yogyata": "eligibility", "umar": "age", "umr": "age", "budhe": "senior",
+    "buzurg": "senior", "varishth": "senior", "naagrik": "citizen", "nagrik": "citizen", "shikayat": "complaint",
+    "sampark": "contact", "band": "block", "kho": "lost", "chori": "stolen", "badalna": "change",
+    "minimum": "minimum", "nyuntam": "minimum", "balance": "balance", "baki": "balance", "dar": "rate",
+    "avadhi": "tenure", "samay": "tenure", "saal": "years", "mahina": "month", "mahine": "months",
+    "fd": "fixed deposit", "rd": "recurring deposit", "kyc": "kyc", "atm": "atm",
+    "pension": "pension", "pensioner": "pensioner", "bachat": "savings",
+    "intrest": "interest", "intrst": "interest", "acount": "account", "acc": "account", "a/c": "account",
+    "crdit": "credit", "credt": "credit", "debit": "debit", "kard": "card",
+    # Devanagari
+    "ब्याज": "interest", "खाता": "account", "खाते": "account", "खोलना": "open", "खोलने": "open",
+    "शुल्क": "charges", "फीस": "fee", "दस्तावेज": "documents", "दस्तावेज़": "documents", "कागज": "documents",
+    "पैसा": "money", "जमा": "deposit", "निकासी": "withdrawal", "ऋण": "loan", "लोन": "loan", "कर्ज": "loan",
+    "घर": "home", "गाड़ी": "car", "योजना": "scheme", "पात्रता": "eligibility", "योग्यता": "eligibility",
+    "उम्र": "age", "वरिष्ठ": "senior", "नागरिक": "citizen", "शिकायत": "complaint", "संपर्क": "contact",
+    "बंद": "block", "कार्ड": "card", "क्रेडिट": "credit", "डेबिट": "debit", "बचत": "savings",
+    "दर": "rate", "अवधि": "tenure", "न्यूनतम": "minimum", "बैलेंस": "balance", "सावधि": "fixed",
+    "एफडी": "fixed deposit", "केवाईसी": "kyc", "शाखा": "branch", "एटीएम": "atm", "पेंशन": "pension",
+    "वीडियो": "video", "मोबाइल": "mobile", "नंबर": "number", "ब्रांच": "branch",
+}
+
+STOPWORDS = {
+    "the", "a", "an", "is", "are", "of", "to", "for", "in", "on", "and", "or", "what", "which", "how", "do", "does",
+    "i", "my", "me", "can", "you", "your", "with", "be", "it", "this", "that", "at", "by", "from", "as", "about",
+    "please", "tell", "much", "any", "there", "get", "have", "has", "will", "should", "would", "could", "we",
+} | HINGLISH_MARKERS
+
+
+def fold(text: str) -> str:
+    return unicodedata.normalize("NFC", text).lower()
+
+
+def tokenize(text: str) -> list[str]:
+    return TOKEN_RX.findall(fold(text))
+
+
+def detect_language(text: str) -> str:
+    """Return 'hi' (Devanagari), 'hinglish' (Roman Hindi mixed with English) or 'en'."""
+    if not text.strip():
+        return "en"
+    letters = [c for c in text if c.isalpha()]
+    if letters and sum(1 for c in letters if DEVANAGARI.match(c)) / len(letters) > 0.3:
+        return "hi"
+    toks = [t for t in tokenize(text) if t.isalpha()]
+    if not toks:
+        return "en"
+    hits = sum(1 for t in toks if t in HINGLISH_MARKERS)
+    if hits >= 2 or (len(toks) <= 4 and hits >= 1) or hits / len(toks) >= 0.2:
+        return "hinglish"
+    return "en"
+
+
+def normalize_query(text: str, vocab: set[str] | None = None) -> list[str]:
+    """Tokens for search: glossary-mapped to English, stopwords removed, typos corrected
+    against the index vocabulary when one is given."""
+    out: list[str] = []
+    for tok in tokenize(text):
+        mapped = GLOSSARY.get(tok)
+        if mapped:
+            out.extend(mapped.split())
+            continue
+        if tok in STOPWORDS:
+            continue
+        if vocab and tok not in vocab and len(tok) >= 4 and tok.isalpha():
+            match = get_close_matches(tok, vocab, n=1, cutoff=0.8)
+            if match:
+                tok = match[0]
+        out.append(tok)
+    return out

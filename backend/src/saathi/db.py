@@ -107,6 +107,10 @@ CREATE TABLE IF NOT EXISTS chat_log (
     latency_ms  INTEGER,
     n_citations INTEGER
 );
+CREATE TABLE IF NOT EXISTS emb_cache (
+    key TEXT PRIMARY KEY,           -- embedder name + text hash
+    vec BLOB
+);
 CREATE TABLE IF NOT EXISTS config_versions (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at REAL,

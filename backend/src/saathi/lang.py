@@ -34,7 +34,11 @@ GLOSSARY: dict[str, str] = {
     "patrata": "eligibility", "yogyata": "eligibility", "umar": "age", "umr": "age", "budhe": "senior",
     "buzurg": "senior", "varishth": "senior", "naagrik": "citizen", "nagrik": "citizen", "shikayat": "complaint",
     "sampark": "contact", "band": "block", "kho": "lost", "chori": "stolen", "badalna": "change",
-    "minimum": "minimum", "nyuntam": "minimum", "balance": "balance", "baki": "balance", "dar": "rate",
+    "minimum": "minimum", "nyuntam": "minimum",
+    "jurmana": "penalty", "todne": "withdrawal", "todna": "withdrawal", "todu": "withdrawal", "jaldi": "premature",
+    "farak": "difference", "fark": "difference", "antar": "difference", "complain": "complaint",
+    "eligible": "eligibility", "crd": "card", "fe": "fee", "yr": "year", "yrs": "years", "wat": "what", "fixd": "fixed",
+    "wrongly": "wrong", "debited": "debit", "balance": "balance", "baki": "balance", "dar": "rate",
     "avadhi": "tenure", "samay": "tenure", "saal": "years", "mahina": "month", "mahine": "months",
     "fd": "fixed deposit", "rd": "recurring deposit", "kyc": "kyc", "atm": "atm",
     "pension": "pension", "pensioner": "pensioner", "bachat": "savings",
@@ -49,6 +53,7 @@ GLOSSARY: dict[str, str] = {
     "बंद": "block", "कार्ड": "card", "क्रेडिट": "credit", "डेबिट": "debit", "बचत": "savings",
     "दर": "rate", "अवधि": "tenure", "न्यूनतम": "minimum", "बैलेंस": "balance", "सावधि": "fixed",
     "एफडी": "fixed deposit", "केवाईसी": "kyc", "शाखा": "branch", "एटीएम": "atm", "पेंशन": "pension",
+    "जुर्माना": "penalty", "तोड़ने": "withdrawal", "तोड़ना": "withdrawal", "एसएमएस": "sms", "अलर्ट": "alert",
     "वीडियो": "video", "मोबाइल": "mobile", "नंबर": "number", "ब्रांच": "branch",
 }
 

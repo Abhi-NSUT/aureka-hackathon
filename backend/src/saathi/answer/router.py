@@ -21,19 +21,19 @@ R = lambda p: re.compile(p, re.I)  # noqa: E731
 
 RULES: list[tuple[Intent, re.Pattern]] = [
     (Intent.ACCOUNT, R(r"\b(my|mera|meri|mere|mujhe mera)\b.{0,25}\b(balance|statement|transactions?|account number|emi due|due amount|credit limit|reward points|cibil|loan status|application status|kyc status)\b|"
-                       r"\b(balance|statement)\b.{0,15}\b(kitna|kya|batao|check|show)\b|मेरा.{0,15}(बैलेंस|स्टेटमेंट)")),
+                       r"\b(statement)\b.{0,15}\b(bhej|send|batao|show|dikhao)|मेरा.{0,15}(बैलेंस|स्टेटमेंट)")),
     (Intent.TRANSACTION, R(r"\b(block|unblock|freeze|activate|deactivate|cancel|close|transfer|send|pay|withdraw|update|change|reset|increase)\b.{0,25}\b(my|mera|meri|mere)\b|"
                            r"\b(transfer|send|bhej(o|na|do)?)\b.{0,20}(₹|rs\.?|rupees?|\d)|"
                            r"\b(card|account|khata)\b.{0,15}\b(band kar(o|do|na)|block kar(o|do))\b|"
                            r"\b(do it for me|kar do|kar dijiye|karwa do)\b")),
-    (Intent.PROBLEM, R(r"\b(unable|not able|can'?t|cannot|failed|failing|stuck|not working|error|issue|problem|complaint|complain|fraud|unauthori[sz]ed|wrong(ly)? debited|deducted|not received|nahi ho raha|nahi ho rahi|nahi hua|nahi aaya|atak|dikkat|pareshani|shikayat)\b|"
+    (Intent.PROBLEM, R(r"\b(lost|stolen|kho gaya|kho gayi|chori ho|unable|not able|can'?t|cannot|failed|failing|stuck|not working|error|issue|problem|complaint|complain|fraud|unauthori[sz]ed|wrong(ly)? debited|deducted|not received|nahi ho raha|nahi ho rahi|nahi hua|nahi aaya|atak|dikkat|pareshani|shikayat)\b|"
                        r"(शिकायत|समस्या|नहीं हो रहा)")),
     (Intent.ADVICE, R(r"\b(suitable for me|best for me|right for me|should i|recommend|which (one )?(is )?(better|best) for me|where (should|to) i invest|mere liye (kaun|kaunsa|konsa|best|sahi)|mujhe kaunsa|kya lena chahiye|invest kar(u|un|na))\b")),
     (Intent.GREETING, R(r"^\s*(hi|hello|hey|namaste|namaskar|hii+|good (morning|afternoon|evening)|नमस्ते|thanks?|thank you|shukriya|dhanyavad)\b[\s!.?]*$")),
 ]
 
-BANKING_HINTS = R(r"\b(bank|account|khata|deposit|fd|rd|loan|card|kyc|interest|byaj|rate|fee|charges?|balance|atm|neft|rtgs|imps|upi|cheque|branch|ifsc|emi|savings?|insurance|locker|nominee|statement|pension|senior|tax|documents?|eligib\w*|apply|open|ombudsman|grievance|otp|pin|cvv|netbanking|app)\b|"
-                    r"(खाता|ब्याज|बैंक|ऋण|लोन|कार्ड|जमा|शुल्क|बचत|शाखा)")
+BANKING_HINTS = R(r"\b(credit|debit|crd|card|fee|annual|bank|account|khata|deposit|fd|rd|loan|card|kyc|interest|byaj|rate|fee|charges?|balance|atm|neft|rtgs|imps|upi|cheque|branch|ifsc|emi|savings?|insurance|locker|nominee|statement|pension|senior|tax|documents?|eligib\w*|apply|open|ombudsman|grievance|otp|pin|cvv|netbanking|app)\b|"
+                    r"(खाता|ब्याज|बैंक|ऋण|लोन|कार्ड|जमा|शुल्क|बचत|शाखा|एफडी|जुर्माना|फीस|केवाईसी|शिकायत|बैलेंस|एसएमएस)")
 
 
 def classify(text: str) -> Intent:

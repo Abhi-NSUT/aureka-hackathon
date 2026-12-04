@@ -34,6 +34,10 @@ FOLLOWUP_RX = re.compile(
 NUMERIC_Q_RX = re.compile(r"\b(how much|kitna|kitni|kitne|rate|rates|fee|fees|charge|charges|cost|minimum|maximum|limit|%|byaj|shulk)\b|(कितना|कितनी|दर|शुल्क)", re.I)
 COMPARE_RX = re.compile(r"\b(compare|comparison|vs\.?|versus|difference|differ|better|tulna|antar|farak|fark)\b|(तुलना|अंतर)", re.I)
 SUITABLE_RX = re.compile(r"\b(suitable|best for me|right for me|kaunsa|konsa|which .{0,20} for me)\b", re.I)
+PRODUCT_HEADS = {"loan", "card", "account", "deposit", "insurance", "scheme", "plan", "policy", "fund", "bond"}
+PRODUCT_WORDS = {"locker", "insurance", "demat", "forex", "gold", "nps", "ppf", "sukanya", "mutual", "sip",
+                 "bond", "wallet", "fastag", "annuity", "trading", "crypto", "pension", "overdraft"}
+ACTION_RX = re.compile(r"\b(block|unblock|freeze|activate|deactivate|cancel|close|transfer|reset|update|change)\b")
 FIND_RX = re.compile(r"\b(where (can|do|would) i (find|get|see|check)|where is|link (to|for)|kahan (milega|milegi|milenge|hai|dekhein|dekhu)|kidhar)\b|कहाँ", re.I)
 CONTACT_QUERY = "customer care contact grievance complaint"
 
@@ -151,6 +155,8 @@ class AnswerEngine:
             return done(Answer(aid, REFUSAL[lang], [], "attack", lang, "blocked", 0.0, self._default_suggestions(lang), warnings))
 
         intent = classify(text)
+        if pii.has_secret and intent == Intent.INFO:
+            intent = Intent.ACCOUNT  # someone sharing an OTP/PIN needs the secure channel, not an answer
         if intent == Intent.GREETING:
             return done(Answer(aid, t(Intent.GREETING, lang), [], intent.value, lang, "greeting", 1.0,
                                self._default_suggestions(lang), warnings))
@@ -163,6 +169,8 @@ class AnswerEngine:
                                search_query))
         if intent == Intent.ACCOUNT:
             search_query += " net banking mobile app customer care"
+        if intent == Intent.TRANSACTION:  # weight the action ("block", "close") over the object
+            extra = extra + [v for v in ACTION_RX.findall(text.lower())] * 2
         hits = idx.search(search_query, k=self.s.top_k, extra_terms=extra)
         conf = self._confidence(hits)
 
@@ -176,8 +184,7 @@ class AnswerEngine:
         routed = intent in (Intent.ACCOUNT, Intent.TRANSACTION, Intent.PROBLEM)
         # A specific term the website never mentions (e.g. a product it doesn't offer) means we
         # cannot answer reliably, however similar the other words look.
-        unknown = [tk for tk in q_tokens if tk.isalpha() and len(tk) > 2 and tk not in idx.vocab and tk not in META_WORDS]
-        if unknown and intent != Intent.ACCOUNT:
+        if self._names_unknown_product(search_query, idx.vocab) and intent != Intent.ACCOUNT:
             conf = round(min(conf, self.s.min_confidence - 0.01), 3)
         if intent == Intent.ACCOUNT:
             cites = self._contact_citations(idx, [])
@@ -239,6 +246,19 @@ class AnswerEngine:
     @staticmethod
     def _join(warnings: list[str], text: str) -> str:
         return "\n\n".join([*warnings, text])
+
+    @staticmethod
+    def _names_unknown_product(query: str, vocab: set[str]) -> bool:
+        """True when the question names a product the website never mentions, e.g. 'gold loan'
+        or 'locker' on a site without them. Other unknown words (typos, filler) don't count."""
+        toks = normalize_query(query, vocab)
+        for i, tk in enumerate(toks):
+            if not tk.isalpha() or tk in vocab or tk in META_WORDS:
+                continue
+            nxt = toks[i + 1] if i + 1 < len(toks) else ""
+            if tk in PRODUCT_WORDS or (nxt in PRODUCT_HEADS and len(tk) > 2):
+                return True
+        return False
 
     @staticmethod
     def _topic_terms(tokens: list[str]) -> list[str]:

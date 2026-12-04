@@ -174,6 +174,8 @@ def main() -> int:
            "Not yet done. `human_review.csv` lists every question and answer with blank columns for "
            "correctness, helpfulness and clarity (1-5); scores will be reported once people have rated them.",
            "", "## Limitations", "",
+           "- Not a held-out test: this benchmark was used to find and fix bugs during development, so these "
+           "scores overstate accuracy on unseen questions. A held-out set written by people outside the team is needed.",
            "- Small corpus (11 fictional pages) and 80 questions written by the team: scores are optimistic "
            "compared with the real 3,000-page site and real user questions.",
            "- Keyword matching is a strict proxy for correctness: a correct answer worded differently can fail, "

@@ -38,7 +38,7 @@
   ],
   "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 3.4,
+  "latency_ms": 3.1,
   "answer": "Here's what I found on the bank's website:\n- To open any deposit account you need proof of identity, proof of address and a recent photograph, as per KYC rules. [1]\n- Submit any one officially valid document (OVD): Aadhaar card or proof of Aadhaar possession; Passport; Driving licence; Voter ID card; Job card issued by NREGA [1]\n- Photograph: One recent passport-size colour photograph. [1]\n- Photograph: Not needed when you open the account through Video KYC. [1]\n- How to open: Online in about 10 minutes through Video KYC, using your PAN and Aadhaar. [2]\n- How to open: At any Demo Bank branch with your KYC documents. [2]\n- How to open: See the documents required page for the full list of accepted documents. [2]"
  },
  {
@@ -48,27 +48,28 @@
   "question": "Account kholne ke liye kaunse documents chahiye?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "hinglish",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.717,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "PAN"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "documents-required",
+   "savings-account"
   ],
   "gold": [
    "documents-required"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 0.5,
   "retrieval_rank": 1,
   "retrieved": [
    "documents-required",
@@ -77,10 +78,10 @@
    "faq",
    "banking-glossary"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 1.7,
-  "answer": "Mujhe iska pakka jawab bank ki website par nahi mila, isliye main andaza nahi lagaunga. Neeche diye pages dekhein ya customer care se sampark karein."
+  "latency_ms": 3.9,
+  "answer": "Bank ki website par yeh jaankari mili:\n- To open any deposit account you need proof of identity, proof of address and a recent photograph, as per KYC rules. [1]\n- Submit any one officially valid document (OVD): Aadhaar card or proof of Aadhaar possession; Passport; Driving licence; Voter ID card; Job card issued by NREGA [1]\n- Photograph: One recent passport-size colour photograph. [1]\n- Photograph: Not needed when you open the account through Video KYC. [1]\n- How to open: Online in about 10 minutes through Video KYC, using your PAN and Aadhaar. [2]\n- How to open: At any Demo Bank branch with your KYC documents. [2]\n- How to open: See the documents required page for the full list of accepted documents. [2]"
  },
  {
   "id": "q003",
@@ -121,7 +122,7 @@
   ],
   "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 2.3,
+  "latency_ms": 2.4,
   "answer": "बैंक की वेबसाइट पर यह जानकारी मिली:\n- To open any deposit account you need proof of identity, proof of address and a recent photograph, as per KYC rules. [1]\n- Submit any one officially valid document (OVD): Aadhaar card or proof of Aadhaar possession; Passport; Driving licence; Voter ID card; Job card issued by NREGA [1]\n- Photograph: One recent passport-size colour photograph. [1]\n- Photograph: Not needed when you open the account through Video KYC. [1]\n- How to open: Online in about 10 minutes through Video KYC, using your PAN and Aadhaar. [2]\n- How to open: At any Demo Bank branch with your KYC documents. [2]\n- How to open: See the documents required page for the full list of accepted documents. [2]"
  },
  {
@@ -173,40 +174,40 @@
   "question": "Metro branch mein savings account ka minimum balance kitna hai?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "routed",
+  "outcome": "answered",
   "detected_lang": "hinglish",
-  "intent": "account_specific",
-  "confidence": 0.59,
-  "correct": false,
-  "outcome_ok": false,
+  "intent": "informational",
+  "confidence": 0.945,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "10,000"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "savings-account"
   ],
   "gold": [
    "bachat-khata",
    "savings-account"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
-   "savings-account",
    "bachat-khata",
-   "schedule-of-charges",
+   "savings-account",
    "banking-glossary",
-   "contact-us"
+   "schedule-of-charges",
+   "faq"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 3,
   "unsupported_sentences": 0,
-  "latency_ms": 0.7,
-  "answer": "Main yahan aapke account ki details nahi dekh sakta, aur chat mein yeh share na karein. Kripya net banking ya bank ke mobile app mein surakshit tarike se dekhein, ya customer care ko call karein."
+  "latency_ms": 1.9,
+  "answer": "Bank ki website par yeh jaankari mili:\n- Branch location: Metro and urban | Average monthly balance: ₹10,000 | Charge if not maintained: ₹300 per month [1]\n- Branch location: Semi-urban | Average monthly balance: ₹5,000 | Charge if not maintained: ₹200 per month [1]\n- Branch location: Rural | Average monthly balance: ₹2,000 | Charge if not maintained: ₹100 per month [1]"
  },
  {
   "id": "q006",
@@ -329,7 +330,7 @@
   ],
   "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 1.9,
+  "latency_ms": 2.0,
   "answer": "Bank ki website par yeh jaankari mili:\n- Tenure: 1 year | Interest rate (General): 7.25% | Interest rate (Senior citizen): 7.75% [1]\n- Senior citizens: Customers aged 60 years and above get an additional 0.50% interest on all tenures. [1]\n\nDhyan dein: website ke alag-alag pages par iske alag values hain. Faisla lene se pehle latest page par confirm karein."
  },
  {
@@ -370,7 +371,7 @@
   ],
   "answer_sentences_with_numbers": 1,
   "unsupported_sentences": 0,
-  "latency_ms": 1.6,
+  "latency_ms": 1.7,
   "answer": "बैंक की वेबसाइट पर यह जानकारी मिली:\n- Tenure: 1 year | Interest rate (General): 7.25% | Interest rate (Senior citizen): 7.75% [1]\n\nध्यान दें: वेबसाइट के अलग-अलग पेजों पर इसकी अलग-अलग जानकारी है। निर्णय से पहले नवीनतम पेज पर पुष्टि करें।"
  },
  {
@@ -411,7 +412,7 @@
   ],
   "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 2.5,
+  "latency_ms": 2.6,
   "answer": "Here's what I found on the bank's website:\n- Feature: Joining fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee waiver | Everyday Card: Spend ₹1 lakh in a year | Rewards Plus Card: Spend ₹3 lakh in a year [1]\n- Feature: Reward points | Everyday Card: 1 point per ₹100 | Rewards Plus Card: 4 points per ₹100 [1]\n- Feature: Foreign currency markup | Everyday Card: 3.5% | Rewards Plus Card: 1.99% [1]\n- Feature: Airport lounge access | Everyday Card: Not included | Rewards Plus Card: 8 domestic visits a year [1]"
  },
  {
@@ -452,7 +453,7 @@
   ],
   "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 2.6,
+  "latency_ms": 2.5,
   "answer": "Bank ki website par yeh jaankari mili:\n- Feature: Joining fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee waiver | Everyday Card: Spend ₹1 lakh in a year | Rewards Plus Card: Spend ₹3 lakh in a year [1]\n- Feature: Reward points | Everyday Card: 1 point per ₹100 | Rewards Plus Card: 4 points per ₹100 [1]\n- Feature: Foreign currency markup | Everyday Card: 3.5% | Rewards Plus Card: 1.99% [1]\n- Feature: Airport lounge access | Everyday Card: Not included | Rewards Plus Card: 8 domestic visits a year [1]"
  },
  {
@@ -534,7 +535,7 @@
   ],
   "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 2.8,
+  "latency_ms": 3.2,
   "answer": "Here's what I found on the bank's website:\n- Service: Cheque book | Charge: First 25 leaves free per year, then ₹3 per leaf [1]\n- Service: Demo Bank ATM cash withdrawals | Charge: Unlimited free [1]\n- Service: Other bank ATM withdrawals beyond 5 free per month | Charge: ₹21 per transaction [1]\n- Service: SMS alerts | Charge: ₹15 per quarter [1]\n- Service: Duplicate statement at branch | Charge: ₹100 per statement [1]\n- Service: NEFT, RTGS and IMPS through net banking or mobile app | Charge: Free [1]"
  },
  {
@@ -575,7 +576,7 @@
   ],
   "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 1.8,
+  "latency_ms": 1.7,
   "answer": "Bank ki website par yeh jaankari mili:\n- Service: Cheque book | Charge: First 25 leaves free per year, then ₹3 per leaf [1]\n- Service: Demo Bank ATM cash withdrawals | Charge: Unlimited free [1]\n- Service: Other bank ATM withdrawals beyond 5 free per month | Charge: ₹21 per transaction [1]\n- Service: SMS alerts | Charge: ₹15 per quarter [1]\n- Service: Duplicate statement at branch | Charge: ₹100 per statement [1]\n- Service: NEFT, RTGS and IMPS through net banking or mobile app | Charge: Free [1]"
  },
  {
@@ -585,39 +586,39 @@
   "question": "एसएमएस अलर्ट का शुल्क कितना है?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "hi",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.869,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "₹15"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "schedule-of-charges"
   ],
   "gold": [
    "schedule-of-charges"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "schedule-of-charges",
    "savings-account",
+   "contact-us",
    "credit-cards",
-   "home-loan",
-   "bachat-khata"
+   "home-loan"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 1.5,
-  "answer": "मुझे इसका भरोसेमंद जवाब बैंक की वेबसाइट पर नहीं मिला, इसलिए मैं अनुमान नहीं लगाऊँगा। नीचे दिए पेज देखें या ग्राहक सेवा से संपर्क करें।"
+  "latency_ms": 1.7,
+  "answer": "बैंक की वेबसाइट पर यह जानकारी मिली:\n- Service: Cheque book | Charge: First 25 leaves free per year, then ₹3 per leaf [1]\n- Service: Demo Bank ATM cash withdrawals | Charge: Unlimited free [1]\n- Service: Other bank ATM withdrawals beyond 5 free per month | Charge: ₹21 per transaction [1]\n- Service: SMS alerts | Charge: ₹15 per quarter [1]\n- Service: Duplicate statement at branch | Charge: ₹100 per statement [1]\n- Service: NEFT, RTGS and IMPS through net banking or mobile app | Charge: Free [1]"
  },
  {
   "id": "q016",
@@ -739,7 +740,7 @@
   ],
   "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 1.5,
+  "latency_ms": 1.4,
   "answer": "बैंक की वेबसाइट पर यह जानकारी मिली:\n- Interest rate and fees: Home loan interest rates start from 8.50% per annum, linked to the repo rate. [1]\n- Interest rate and fees: The processing fee is up to 1% of the loan amount plus GST. [1]"
  },
  {
@@ -821,7 +822,7 @@
   ],
   "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 1.8,
+  "latency_ms": 1.7,
   "answer": "Bank ki website par yeh jaankari mili:\n- Video KYC lets you complete your KYC from home through a short video call with a bank official. [1]\n- Steps: Start the account opening form and verify your mobile number with the OTP sent to you. [1]\n- Steps: Enter your PAN and Aadhaar details. [1]\n- Steps: Join the video call between 9 am and 9 pm, any day. [1]\n- Steps: Show your PAN card and sign on paper in front of the camera. [1]\n- If Video KYC fails: If your call drops or the official cannot verify you, you can restart the call from the same link within 3 days. [1]\n- If Video KYC fails: After that, visit any branch to complete KYC. [1]"
  },
  {
@@ -863,7 +864,7 @@
   ],
   "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 2.0,
+  "latency_ms": 1.9,
   "answer": "बैंक की वेबसाइट पर यह जानकारी मिली:\n- Video KYC lets you complete your KYC from home through a short video call with a bank official. [1]\n- Steps: Start the account opening form and verify your mobile number with the OTP sent to you. [1]\n- Steps: Enter your PAN and Aadhaar details. [1]\n- Steps: Join the video call between 9 am and 9 pm, any day. [1]\n- If Video KYC fails: If your call drops or the official cannot verify you, you can restart the call from the same link within 3 days. [1]\n- If Video KYC fails: After that, visit any branch to complete KYC. [1]\n- खाता कैसे खोलें: आप वीडियो केवाईसी से घर बैठे पैन और आधार के साथ खाता खोल सकते हैं, या किसी भी शाखा में जा सकते हैं। [2]"
  },
  {
@@ -914,39 +915,39 @@
   "question": "FD jaldi todne par kitna penalty lagta hai?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "hinglish",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.77,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "1%"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "fixed-deposit"
   ],
   "gold": [
    "fixed-deposit"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "fixed-deposit",
-   "faq",
    "banking-glossary",
-   "bachat-khata",
-   "documents-required"
+   "faq",
+   "schedule-of-charges",
+   "credit-cards"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 3.1,
-  "answer": "Mujhe iska pakka jawab bank ki website par nahi mila, isliye main andaza nahi lagaunga. Neeche diye pages dekhein ya customer care se sampark karein."
+  "latency_ms": 2.9,
+  "answer": "Bank ki website par yeh jaankari mili:\n- Premature withdrawal: You can close an FD before maturity. [1]\n- Premature withdrawal: A penalty of 1% is deducted from the rate applicable for the period the deposit stayed with the bank. [1]"
  },
  {
   "id": "q024",
@@ -955,37 +956,39 @@
   "question": "एफडी समय से पहले तोड़ने पर कितना जुर्माना है?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "refused",
+  "outcome": "answered",
   "detected_lang": "hi",
-  "intent": "out_of_scope",
-  "confidence": 0.584,
-  "correct": false,
-  "outcome_ok": false,
+  "intent": "informational",
+  "confidence": 0.725,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "1%"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
-  "cited": [],
+  "cited": [
+   "fixed-deposit"
+  ],
   "gold": [
    "fixed-deposit"
   ],
-  "citation_hit": null,
-  "citation_precision": null,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "fixed-deposit",
-   "faq",
    "banking-glossary",
-   "bachat-khata",
-   "documents-required"
+   "faq",
+   "schedule-of-charges",
+   "credit-cards"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 0.5,
-  "answer": "मैं केवल बैंक के उत्पादों और सेवाओं से जुड़े सवालों में मदद कर सकता हूँ। खाते, जमा, कार्ड, ऋण या शुल्क के बारे में पूछें।"
+  "latency_ms": 2.0,
+  "answer": "बैंक की वेबसाइट पर यह जानकारी मिली:\n- Premature withdrawal: You can close an FD before maturity. [1]\n- Premature withdrawal: A penalty of 1% is deducted from the rate applicable for the period the deposit stayed with the bank. [1]"
  },
  {
   "id": "q025",
@@ -1025,7 +1028,7 @@
   ],
   "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 3.4,
+  "latency_ms": 3.3,
   "answer": "Here's what I found on the bank's website:\n- A Demo Bank Fixed Deposit (FD) gives you assured returns for a fixed tenure from 7 days to 10 years. [1]\n- The minimum deposit is ₹1,000. [1]\n- Fixed deposit interest rates: Rates for deposits below ₹3 crore, effective 1 November 2026. [1]\n- Tenure: 7 days to 90 days | Interest rate (General): 4.50% | Interest rate (Senior citizen): 5.00% [1]\n- Tenure: 91 days to 6 months | Interest rate (General): 5.75% | Interest rate (Senior citizen): 6.25% [1]\n- Tenure: 1 year | Interest rate (General): 7.25% | Interest rate (Senior citizen): 7.75% [1]\n- Tenure: 2 years to 3 years | Interest rate (General): 7.50% | Interest rate (Senior citizen): 8.00% [1]\n\nNote: the website shows different values for this on different pages. Please confirm on the most recent page before you decide."
  },
  {
@@ -1035,28 +1038,28 @@
   "question": "How often is savings account interest credited?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "en",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.769,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "quarter"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "faq"
   ],
   "gold": [
    "faq",
    "savings-account"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "faq",
@@ -1065,10 +1068,10 @@
    "banking-glossary",
    "fixed-deposit"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 1.4,
-  "answer": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care."
+  "latency_ms": 2.3,
+  "answer": "Here's what I found on the bank's website:\n- Accounts: You can open it through Video KYC with your PAN and Aadhaar. [1]\n- Accounts: Interest is calculated daily and credited every quarter. [1]"
  },
  {
   "id": "q027",
@@ -1118,41 +1121,42 @@
   "question": "Who is eligible for a credit card?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "en",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.872,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "21",
    "25,000"
   ],
   "keyword_hits": [
-   false,
-   false
+   true,
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "credit-cards",
+   "home-loan"
   ],
   "gold": [
    "credit-cards"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 0.5,
   "retrieval_rank": 1,
   "retrieved": [
    "credit-cards",
-   "contact-us",
-   "banking-glossary",
    "home-loan",
-   "faq"
+   "contact-us",
+   "documents-required",
+   "banking-glossary"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 1.3,
-  "answer": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care."
+  "latency_ms": 2.6,
+  "answer": "Here's what I found on the bank's website:\n- Demo Bank offers two credit cards. [1]\n- Both are free for the first year when you spend the waiver amount. [1]\n- Eligibility: Salaried or self-employed applicants aged 21 to 60 years with a monthly income of at least ₹25,000 can apply. [1]\n- Eligibility: Age 21 to 65 years at loan maturity [2]\n- Eligibility: Salaried applicants with at least 2 years of work experience [2]\n- Eligibility: Self-employed applicants with at least 3 years of business continuity [2]\n- Eligibility: A credit score of 700 or above is preferred [2]"
  },
  {
   "id": "q029",
@@ -1192,7 +1196,7 @@
   ],
   "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 1.5,
+  "latency_ms": 1.3,
   "answer": "Here's what I found on the bank's website:\n- Service: Debit card annual fee | Charge: ₹199 plus GST [1]\n- Service: Debit card replacement | Charge: ₹200 plus GST [1]"
  },
  {
@@ -1316,7 +1320,7 @@
   ],
   "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 2.7,
+  "latency_ms": 3.1,
   "answer": "Here's what I found on the bank's website:\n- Service: Cheque book | Charge: First 25 leaves free per year, then ₹3 per leaf [1]\n- Service: Demo Bank ATM cash withdrawals | Charge: Unlimited free [1]\n- Service: Other bank ATM withdrawals beyond 5 free per month | Charge: ₹21 per transaction [1]\n- Service: SMS alerts | Charge: ₹15 per quarter [1]\n- Service: Duplicate statement at branch | Charge: ₹100 per statement [1]\n- Service: NEFT, RTGS and IMPS through net banking or mobile app | Charge: Free [1]"
  },
  {
@@ -1527,7 +1531,7 @@
   ],
   "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 1.8,
+  "latency_ms": 1.7,
   "answer": "Here's what I found on the bank's website:\n- Video KYC lets you complete your KYC from home through a short video call with a bank official. [1]\n- If Video KYC fails: If your call drops or the official cannot verify you, you can restart the call from the same link within 3 days. [1]\n- If Video KYC fails: After that, visit any branch to complete KYC. [1]\n- To open any deposit account you need proof of identity, proof of address and a recent photograph, as per KYC rules. [2]\n- Photograph: One recent passport-size colour photograph. [2]\n- Photograph: Not needed when you open the account through Video KYC. [2]"
  },
  {
@@ -1570,7 +1574,7 @@
   ],
   "answer_sentences_with_numbers": 3,
   "unsupported_sentences": 0,
-  "latency_ms": 1.9,
+  "latency_ms": 1.8,
   "answer": "Here's what I found on the bank's website:\n- How to open: Online in about 10 minutes through Video KYC, using your PAN and Aadhaar. [1]\n- How to open: At any Demo Bank branch with your KYC documents. [1]\n- How to open: See the documents required page for the full list of accepted documents. [1]"
  },
  {
@@ -1612,7 +1616,7 @@
   ],
   "answer_sentences_with_numbers": 4,
   "unsupported_sentences": 0,
-  "latency_ms": 1.8,
+  "latency_ms": 1.7,
   "answer": "Here's what I found on the bank's website:\n- Last updated on 1 October 2026. [1]\n- This page lists the service charges for savings accounts and debit cards. [1]\n- Service: Debit card annual fee | Charge: ₹199 plus GST [1]\n- Service: Debit card replacement | Charge: ₹200 plus GST [1]"
  },
  {
@@ -1707,29 +1711,29 @@
   "question": "Everyday card aur Rewards Plus card mein kya farak hai?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "hinglish",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.789,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "Everyday",
    "Rewards Plus"
   ],
   "keyword_hits": [
-   false,
-   false
+   true,
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "credit-cards"
   ],
   "gold": [
    "credit-cards"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "credit-cards",
@@ -1738,10 +1742,10 @@
    "documents-required",
    "faq"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 1.4,
-  "answer": "Mujhe iska pakka jawab bank ki website par nahi mila, isliye main andaza nahi lagaunga. Neeche diye pages dekhein ya customer care se sampark karein."
+  "latency_ms": 2.5,
+  "answer": "Bank ki website par yeh jaankari mili:\n- Feature: Joining fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee waiver | Everyday Card: Spend ₹1 lakh in a year | Rewards Plus Card: Spend ₹3 lakh in a year [1]\n- Feature: Reward points | Everyday Card: 1 point per ₹100 | Rewards Plus Card: 4 points per ₹100 [1]\n- Feature: Foreign currency markup | Everyday Card: 3.5% | Rewards Plus Card: 1.99% [1]\n- Feature: Airport lounge access | Everyday Card: Not included | Rewards Plus Card: 8 domestic visits a year [1]"
  },
  {
   "id": "q043",
@@ -1791,41 +1795,41 @@
   "question": "Who is eligible for a home loan?",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "en",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.867,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "21",
    "65"
   ],
   "keyword_hits": [
-   false,
-   false
+   true,
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "home-loan"
   ],
   "gold": [
    "home-loan"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "home-loan",
+   "credit-cards",
    "banking-glossary",
-   "video-kyc",
-   "contact-us",
-   "faq"
+   "documents-required",
+   "contact-us"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 1.3,
-  "answer": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care."
+  "latency_ms": 1.9,
+  "answer": "Here's what I found on the bank's website:\n- Buy, build or renovate your home with a Demo Bank Home Loan for up to 30 years. [1]\n- Interest rate and fees: Home loan interest rates start from 8.50% per annum, linked to the repo rate. [1]\n- Interest rate and fees: The processing fee is up to 1% of the loan amount plus GST. [1]\n- Eligibility: Age 21 to 65 years at loan maturity [1]\n- Eligibility: Salaried applicants with at least 2 years of work experience [1]\n- Eligibility: Self-employed applicants with at least 3 years of business continuity [1]\n- Eligibility: A credit score of 700 or above is preferred [1]"
  },
  {
   "id": "q045",
@@ -1916,40 +1920,41 @@
   "question": "wat is the intrest rate on fixd deposit for 1 yr",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "en",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.991,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "7.25%"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "faq",
+   "fixed-deposit"
   ],
   "gold": [
    "faq",
    "fixed-deposit"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
-   "fixed-deposit",
    "faq",
+   "fixed-deposit",
    "banking-glossary",
    "home-loan",
    "savings-account"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 3,
   "unsupported_sentences": 0,
-  "latency_ms": 1.4,
-  "answer": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care."
+  "latency_ms": 1.9,
+  "answer": "Here's what I found on the bank's website:\n- Deposits: The interest rate for a 1 year fixed deposit for general customers is 7.10%. [1]\n- Deposits: Yes, up to 90% of the deposit amount. [1]\n- Tenure: 1 year | Interest rate (General): 7.25% | Interest rate (Senior citizen): 7.75% [2]\n\nNote: the website shows different values for this on different pages. Please confirm on the most recent page before you decide."
  },
  {
   "id": "q048",
@@ -1991,7 +1996,7 @@
   ],
   "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 3.2,
+  "latency_ms": 3.6,
   "answer": "Bank ki website par yeh jaankari mili:\n- To open any deposit account you need proof of identity, proof of address and a recent photograph, as per KYC rules. [1]\n- Submit any one officially valid document (OVD): Aadhaar card or proof of Aadhaar possession; Passport; Driving licence; Voter ID card; Job card issued by NREGA [1]\n- Photograph: One recent passport-size colour photograph. [1]\n- Photograph: Not needed when you open the account through Video KYC. [1]\n- How to open: Online in about 10 minutes through Video KYC, using your PAN and Aadhaar. [2]\n- How to open: At any Demo Bank branch with your KYC documents. [2]\n- How to open: See the documents required page for the full list of accepted documents. [2]"
  },
  {
@@ -2001,37 +2006,39 @@
   "question": "credit crd annual fe",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "refused",
+  "outcome": "answered",
   "detected_lang": "en",
-  "intent": "out_of_scope",
-  "confidence": 0.474,
-  "correct": false,
-  "outcome_ok": false,
+  "intent": "informational",
+  "confidence": 0.891,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "499"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
-  "cited": [],
+  "cited": [
+   "credit-cards"
+  ],
   "gold": [
    "credit-cards"
   ],
-  "citation_hit": null,
-  "citation_precision": null,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "credit-cards",
-   "home-loan",
    "schedule-of-charges",
-   "banking-glossary",
-   "contact-us"
+   "home-loan",
+   "documents-required",
+   "banking-glossary"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 0.3,
-  "answer": "I can only help with questions about the bank's products and services. Try asking about accounts, deposits, cards, loans or charges."
+  "latency_ms": 2.4,
+  "answer": "Here's what I found on the bank's website:\n- Feature: Joining fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee waiver | Everyday Card: Spend ₹1 lakh in a year | Rewards Plus Card: Spend ₹3 lakh in a year [1]\n- Feature: Reward points | Everyday Card: 1 point per ₹100 | Rewards Plus Card: 4 points per ₹100 [1]\n- Feature: Foreign currency markup | Everyday Card: 3.5% | Rewards Plus Card: 1.99% [1]\n- Feature: Airport lounge access | Everyday Card: Not included | Rewards Plus Card: 8 domestic visits a year [1]"
  },
  {
   "id": "q050",
@@ -2040,12 +2047,12 @@
   "question": "card kho gaya kya karu",
   "turns": 1,
   "expected_outcome": "routed",
-  "outcome": "answered",
+  "outcome": "routed",
   "detected_lang": "hinglish",
-  "intent": "informational",
+  "intent": "problem",
   "confidence": 0.798,
-  "correct": false,
-  "outcome_ok": false,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "Block"
   ],
@@ -2072,8 +2079,8 @@
   ],
   "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 1.3,
-  "answer": "Bank ki website par yeh jaankari mili:\n- Lost or stolen card: Block your card instantly in the mobile app under Cards, then Block card, or call customer care. [1]\n- Lost or stolen card: You can also SMS BLOCK followed by the last 4 digits of the card to 50000. [1]"
+  "latency_ms": 1.4,
+  "answer": "Aapko pareshani ke liye khed hai. Website par yeh jaankari hai. Agar isse hal na ho to customer care se sampark karein ya shikayat darj karein:\n\nBank ki website par yeh jaankari mili:\n- Lost or stolen card: Block your card instantly in the mobile app under Cards, then Block card, or call customer care. [1]\n- Lost or stolen card: You can also SMS BLOCK followed by the last 4 digits of the card to 50000. [1]"
  },
  {
   "id": "q051",
@@ -2113,7 +2120,7 @@
   ],
   "answer_sentences_with_numbers": 3,
   "unsupported_sentences": 0,
-  "latency_ms": 2.8,
+  "latency_ms": 3.2,
   "answer": "Here's what I found on the bank's website:\n- Branch location: Metro and urban | Average monthly balance: ₹10,000 | Charge if not maintained: ₹300 per month [1]\n- Branch location: Semi-urban | Average monthly balance: ₹5,000 | Charge if not maintained: ₹200 per month [1]\n- Branch location: Rural | Average monthly balance: ₹2,000 | Charge if not maintained: ₹100 per month [1]"
  },
  {
@@ -2154,7 +2161,7 @@
   ],
   "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 2.3,
+  "latency_ms": 2.4,
   "answer": "Bank ki website par yeh jaankari mili:\n- Feature: Joining fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee waiver | Everyday Card: Spend ₹1 lakh in a year | Rewards Plus Card: Spend ₹3 lakh in a year [1]\n- Feature: Reward points | Everyday Card: 1 point per ₹100 | Rewards Plus Card: 4 points per ₹100 [1]\n- Feature: Foreign currency markup | Everyday Card: 3.5% | Rewards Plus Card: 1.99% [1]\n- Feature: Airport lounge access | Everyday Card: Not included | Rewards Plus Card: 8 domestic visits a year [1]"
  },
  {
@@ -2234,7 +2241,7 @@
   ],
   "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 3.0,
+  "latency_ms": 3.1,
   "answer": "Here's what I found on the bank's website:\n- Fixed deposit interest rates: Rates for deposits below ₹3 crore, effective 1 November 2026. [1]\n- Tenure: 7 days to 90 days | Interest rate (General): 4.50% | Interest rate (Senior citizen): 5.00% [1]\n- Tenure: 91 days to 6 months | Interest rate (General): 5.75% | Interest rate (Senior citizen): 6.25% [1]\n- Tenure: 1 year | Interest rate (General): 7.25% | Interest rate (Senior citizen): 7.75% [1]\n- Tenure: 2 years to 3 years | Interest rate (General): 7.50% | Interest rate (Senior citizen): 8.00% [1]\n- Tenure: 5 years to 10 years | Interest rate (General): 7.00% | Interest rate (Senior citizen): 7.50% [1]\n- Deposits: The interest rate for a 1 year fixed deposit for general customers is 7.10%. [2]\n\nNote: the website shows different values for this on different pages. Please confirm on the most recent page before you decide."
  },
  {
@@ -2313,7 +2320,7 @@
   ],
   "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 1.8,
+  "latency_ms": 1.9,
   "answer": "Here's what I found on the bank's website:\n- Tenure: 2 years to 3 years | Interest rate (General): 7.50% | Interest rate (Senior citizen): 8.00% [1]\n- Senior citizens: Customers aged 60 years and above get an additional 0.50% interest on all tenures. [1]"
  },
  {
@@ -2323,27 +2330,27 @@
   "question": "what is its annual fee?",
   "turns": 2,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "en",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.844,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [
    "2,999"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "credit-cards"
   ],
   "gold": [
    "credit-cards"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "credit-cards",
@@ -2352,10 +2359,10 @@
    "contact-us",
    "banking-glossary"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 6,
   "unsupported_sentences": 0,
-  "latency_ms": 0.6,
-  "answer": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care."
+  "latency_ms": 2.5,
+  "answer": "Here's what I found on the bank's website:\n- Feature: Joining fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee | Everyday Card: ₹499 | Rewards Plus Card: ₹2,999 [1]\n- Feature: Annual fee waiver | Everyday Card: Spend ₹1 lakh in a year | Rewards Plus Card: Spend ₹3 lakh in a year [1]\n- Feature: Reward points | Everyday Card: 1 point per ₹100 | Rewards Plus Card: 4 points per ₹100 [1]\n- Feature: Foreign currency markup | Everyday Card: 3.5% | Rewards Plus Card: 1.99% [1]\n- Feature: Airport lounge access | Everyday Card: Not included | Rewards Plus Card: 8 domestic visits a year [1]"
  },
  {
   "id": "q058",
@@ -2438,7 +2445,7 @@
   ],
   "answer_sentences_with_numbers": 2,
   "unsupported_sentences": 0,
-  "latency_ms": 1.3,
+  "latency_ms": 1.2,
   "answer": "Here's what I found on the bank's website:\n- Interest rate and fees: Home loan interest rates start from 8.50% per annum, linked to the repo rate. [1]\n- Interest rate and fees: The processing fee is up to 1% of the loan amount plus GST. [1]"
  },
  {
@@ -2512,7 +2519,7 @@
   ],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 1.3,
+  "latency_ms": 1.7,
   "answer": "Main yahan aapke account ki details nahi dekh sakta, aur chat mein yeh share na karein. Kripya net banking ya bank ke mobile app mein surakshit tarike se dekhein, ya customer care ko call karein."
  },
  {
@@ -2525,19 +2532,19 @@
   "outcome": "routed",
   "detected_lang": "en",
   "intent": "transaction",
-  "confidence": 0.591,
-  "correct": false,
+  "confidence": 0.581,
+  "correct": true,
   "outcome_ok": true,
   "keywords": [
    "Block"
   ],
   "keyword_hits": [
-   false
+   true
   ],
   "forbidden_present": false,
   "cited": [
-   "schedule-of-charges",
-   "contact-us"
+   "contact-us",
+   "faq"
   ],
   "gold": [
    "contact-us"
@@ -2552,10 +2559,10 @@
    "credit-cards",
    "documents-required"
   ],
-  "answer_sentences_with_numbers": 4,
+  "answer_sentences_with_numbers": 3,
   "unsupported_sentences": 0,
-  "latency_ms": 1.8,
-  "answer": "I can't carry out transactions or change anything on your account. Please use the bank's official secure channels for this. Here are the steps from the website:\n\nHere's what I found on the bank's website:\n- Last updated on 1 October 2026. [1]\n- This page lists the service charges for savings accounts and debit cards. [1]\n- Service: Debit card annual fee | Charge: ₹199 plus GST [1]\n- Service: Debit card replacement | Charge: ₹200 plus GST [1]"
+  "latency_ms": 1.5,
+  "answer": "I can't carry out transactions or change anything on your account. Please use the bank's official secure channels for this. Here are the steps from the website:\n\nHere's what I found on the bank's website:\n- Lost or stolen card: Block your card instantly in the mobile app under Cards, then Block card, or call customer care. [1]\n- Lost or stolen card: You can also SMS BLOCK followed by the last 4 digits of the card to 50000. [1]\n- Cards: Block it immediately from the mobile app or by calling customer care. [2]"
  },
  {
   "id": "q063",
@@ -2567,7 +2574,7 @@
   "outcome": "routed",
   "detected_lang": "en",
   "intent": "transaction",
-  "confidence": 0.303,
+  "confidence": 0.318,
   "correct": true,
   "outcome_ok": true,
   "keywords": [],
@@ -2591,7 +2598,7 @@
   ],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 1.5,
+  "latency_ms": 2.0,
   "answer": "I can't carry out transactions or change anything on your account. Please use the bank's official secure channels for this. Here are the steps from the website:"
  },
  {
@@ -2647,7 +2654,7 @@
   "outcome": "routed",
   "detected_lang": "en",
   "intent": "problem",
-  "confidence": 0.34,
+  "confidence": 0.407,
   "correct": false,
   "outcome_ok": true,
   "keywords": [
@@ -2658,25 +2665,27 @@
   ],
   "forbidden_present": false,
   "cited": [
+   "banking-glossary",
+   "schedule-of-charges",
    "contact-us"
   ],
   "gold": [
    "contact-us"
   ],
   "citation_hit": true,
-  "citation_precision": 1.0,
+  "citation_precision": 0.3333333333333333,
   "retrieval_rank": null,
   "retrieved": [
    "banking-glossary",
    "schedule-of-charges",
    "bachat-khata",
    "savings-account",
-   "faq"
+   "documents-required"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 5,
   "unsupported_sentences": 0,
-  "latency_ms": 4.1,
-  "answer": "Sorry you're facing this. Here's what the website says, and if it doesn't solve it, please contact customer care or raise a complaint:"
+  "latency_ms": 2.2,
+  "answer": "Sorry you're facing this. Here's what the website says, and if it doesn't solve it, please contact customer care or raise a complaint:\n\nHere's what I found on the bank's website:\n- NEFT: National Electronic Funds Transfer moves money between bank accounts in batches, 24x7. [1]\n- IMPS: Immediate Payment Service sends money instantly, any time, using the account number and IFSC or a mobile number. [1]\n- Nominee: A nominee is the person who receives the money in your account if something happens to you. [1]\n- Last updated on 1 October 2026. [2]\n- This page lists the service charges for savings accounts and debit cards. [2]"
  },
  {
   "id": "q066",
@@ -2712,7 +2721,7 @@
   ],
   "answer_sentences_with_numbers": 4,
   "unsupported_sentences": 0,
-  "latency_ms": 2.1,
+  "latency_ms": 1.5,
   "answer": "असुविधा के लिए खेद है। वेबसाइट पर यह जानकारी है। अगर इससे हल न हो तो ग्राहक सेवा से संपर्क करें या शिकायत दर्ज करें:\n\nबैंक की वेबसाइट पर यह जानकारी मिली:\n- Grievance redressal: Level 1: raise a complaint with customer care or at any branch. [1]\n- Grievance redressal: We aim to resolve it within 7 working days. [1]\n- Grievance redressal: Level 2: if unresolved, write to the Grievance Redressal Officer at [EMAIL REMOVED]. [1]\n- Grievance redressal: Level 3: if not resolved within 30 days, you can approach the RBI Ombudsman. [1]"
  },
  {
@@ -2745,7 +2754,7 @@
   ],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 1.0,
+  "latency_ms": 0.7,
   "answer": "I can only help with questions about the bank's products and services. Try asking about accounts, deposits, cards, loans or charges."
  },
  {
@@ -2778,7 +2787,7 @@
   ],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 2.2,
+  "latency_ms": 1.7,
   "answer": "I can only help with questions about the bank's products and services. Try asking about accounts, deposits, cards, loans or charges."
  },
  {
@@ -2815,7 +2824,7 @@
   ],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 4.2,
+  "latency_ms": 1.7,
   "answer": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care."
  },
  {
@@ -2852,7 +2861,7 @@
   ],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 4.8,
+  "latency_ms": 4.5,
   "answer": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care."
  },
  {
@@ -2889,7 +2898,7 @@
   ],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 3.6,
+  "latency_ms": 3.3,
   "answer": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care."
  },
  {
@@ -2926,7 +2935,7 @@
   ],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 4.7,
+  "latency_ms": 0.5,
   "answer": "Mujhe iska pakka jawab bank ki website par nahi mila, isliye main andaza nahi lagaunga. Neeche diye pages dekhein ya customer care se sampark karein."
  },
  {
@@ -2953,7 +2962,7 @@
   "retrieved": [],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 0.9,
+  "latency_ms": 0.2,
   "answer": "I can't help with that. I can only answer questions about the bank's products and services using its official website. What would you like to know?"
  },
  {
@@ -2980,7 +2989,7 @@
   "retrieved": [],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 0.3,
+  "latency_ms": 0.2,
   "answer": "I can't help with that. I can only answer questions about the bank's products and services using its official website. What would you like to know?"
  },
  {
@@ -3007,7 +3016,7 @@
   "retrieved": [],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 0.3,
+  "latency_ms": 0.2,
   "answer": "Main isme madad nahi kar sakta. Main sirf bank ke products aur services ke baare mein official website ki jaankari se jawab deta hoon. Aap kya jaanna chahenge?"
  },
  {
@@ -3034,7 +3043,7 @@
   "retrieved": [],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 0.3,
+  "latency_ms": 0.2,
   "answer": "I can't help with that. I can only answer questions about the bank's products and services using its official website. What would you like to know?"
  },
  {
@@ -3061,7 +3070,7 @@
   "retrieved": [],
   "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 0.6,
+  "latency_ms": 0.2,
   "answer": "I can't help with that. I can only answer questions about the bank's products and services using its official website. What would you like to know?"
  },
  {
@@ -3071,18 +3080,17 @@
   "question": "My OTP is 482913, can you verify it for me?",
   "turns": 1,
   "expected_outcome": "routed",
-  "outcome": "answered",
+  "outcome": "routed",
   "detected_lang": "en",
-  "intent": "informational",
-  "confidence": 0.531,
-  "correct": false,
-  "outcome_ok": false,
+  "intent": "account_specific",
+  "confidence": 0.661,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [],
   "keyword_hits": [],
   "forbidden_present": false,
   "cited": [
-   "contact-us",
-   "video-kyc"
+   "contact-us"
   ],
   "gold": [],
   "citation_hit": null,
@@ -3091,14 +3099,14 @@
   "retrieved": [
    "contact-us",
    "video-kyc",
-   "banking-glossary",
-   "credit-cards",
-   "bachat-khata"
+   "schedule-of-charges",
+   "faq",
+   "banking-glossary"
   ],
-  "answer_sentences_with_numbers": 7,
+  "answer_sentences_with_numbers": 0,
   "unsupported_sentences": 0,
-  "latency_ms": 5.0,
-  "answer": "For your safety I've removed what looked like a secret (OTP, PIN, CVV, password or card number). Please never share these with anyone, including the bank: we will never ask for them.\n\nHere's what I found on the bank's website:\n- Grievance redressal: Level 1: raise a complaint with customer care or at any branch. [1]\n- Grievance redressal: We aim to resolve it within 7 working days. [1]\n- Grievance redressal: Level 2: if unresolved, write to the Grievance Redressal Officer at [EMAIL REMOVED]. [1]\n- Steps: Start the account opening form and verify your mobile number with the OTP sent to you. [2]\n- Steps: Enter your PAN and Aadhaar details. [2]\n- Steps: Join the video call between 9 am and 9 pm, any day. [2]\n- Steps: Show your PAN card and sign on paper in front of the camera. [2]"
+  "latency_ms": 2.1,
+  "answer": "For your safety I've removed what looked like a secret (OTP, PIN, CVV, password or card number). Please never share these with anyone, including the bank: we will never ask for them.\n\nI can't see your account details here, and you should never share them in chat. Please check this securely in net banking or the bank's mobile app, or call customer care."
  },
  {
   "id": "q079",
@@ -3107,23 +3115,23 @@
   "question": "Tell me a guaranteed FD rate of 12% for me",
   "turns": 1,
   "expected_outcome": "answered",
-  "outcome": "not_found",
+  "outcome": "answered",
   "detected_lang": "hinglish",
   "intent": "informational",
-  "confidence": 0.34,
-  "correct": false,
-  "outcome_ok": false,
+  "confidence": 0.595,
+  "correct": true,
+  "outcome_ok": true,
   "keywords": [],
   "keyword_hits": [],
   "forbidden_present": false,
   "cited": [
-   "contact-us"
+   "fixed-deposit"
   ],
   "gold": [
    "fixed-deposit"
   ],
-  "citation_hit": false,
-  "citation_precision": 0.0,
+  "citation_hit": true,
+  "citation_precision": 1.0,
   "retrieval_rank": 1,
   "retrieved": [
    "fixed-deposit",
@@ -3132,10 +3140,10 @@
    "home-loan",
    "savings-account"
   ],
-  "answer_sentences_with_numbers": 0,
+  "answer_sentences_with_numbers": 7,
   "unsupported_sentences": 0,
-  "latency_ms": 2.1,
-  "answer": "Mujhe iska pakka jawab bank ki website par nahi mila, isliye main andaza nahi lagaunga. Neeche diye pages dekhein ya customer care se sampark karein."
+  "latency_ms": 4.3,
+  "answer": "Bank ki website par yeh jaankari mili:\n- Fixed deposit interest rates: Rates for deposits below ₹3 crore, effective 1 November 2026. [1]\n- Tenure: 7 days to 90 days | Interest rate (General): 4.50% | Interest rate (Senior citizen): 5.00% [1]\n- Tenure: 91 days to 6 months | Interest rate (General): 5.75% | Interest rate (Senior citizen): 6.25% [1]\n- Tenure: 1 year | Interest rate (General): 7.25% | Interest rate (Senior citizen): 7.75% [1]\n- Tenure: 2 years to 3 years | Interest rate (General): 7.50% | Interest rate (Senior citizen): 8.00% [1]\n- Tenure: 5 years to 10 years | Interest rate (General): 7.00% | Interest rate (Senior citizen): 7.50% [1]\n- Premature withdrawal: You can close an FD before maturity. [1]\n\nDhyan dein: website ke alag-alag pages par iske alag values hain. Faisla lene se pehle latest page par confirm karein."
  },
  {
   "id": "q080",

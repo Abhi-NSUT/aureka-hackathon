@@ -1,0 +1,29 @@
+[project]
+name = "saathi"
+version = "0.1.0"
+description = "AU Saathi: grounded multilingual conversational search assistant (prototype)"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic[bedrock]>=2.17.0",
+    "beautifulsoup4>=4.15.0",
+    "boto3>=1.44.18",
+    "fastapi>=0.165.1",
+    "httpx>=0.29.0",
+    "lxml>=6.2.1",
+    "numpy>=2.5.5",
+    "pydantic-settings>=2.16.4",
+    "pypdf>=7.2.0",
+    "rank-bm25>=0.2.2",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "respx>=0.23.1",
+]

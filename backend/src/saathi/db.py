@@ -1,0 +1,170 @@
+"""SQLite storage for pages, index versions, crawl runs, conflicts, feedback and config versions."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS pages (
+    url            TEXT PRIMARY KEY,      -- canonical URL
+    title          TEXT,
+    text           TEXT,                  -- cleaned text, kept for re-chunking
+    sections_json  TEXT,                  -- structured sections from the extractor
+    content_hash   TEXT,
+    etag           TEXT,
+    last_modified  TEXT,
+    lastmod_sitemap TEXT,
+    lang           TEXT,
+    source         TEXT DEFAULT 'crawl',  -- crawl | import
+    status         TEXT DEFAULT 'ok',     -- ok | removed | blocked | error
+    first_seen     REAL,
+    last_fetched   REAL,
+    last_changed   REAL
+);
+CREATE TABLE IF NOT EXISTS url_aliases (
+    alias TEXT PRIMARY KEY,
+    url   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS crawl_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    trigger     TEXT,
+    mode        TEXT,
+    started_at  REAL,
+    finished_at REAL,
+    status      TEXT,          -- running | ok | partial | failed
+    discovered  INTEGER DEFAULT 0,
+    fetched     INTEGER DEFAULT 0,
+    changed     INTEGER DEFAULT 0,
+    unchanged   INTEGER DEFAULT 0,
+    duplicates  INTEGER DEFAULT 0,
+    removed     INTEGER DEFAULT 0,
+    blocked     INTEGER DEFAULT 0,
+    failed      INTEGER DEFAULT 0,
+    index_version INTEGER,
+    message     TEXT
+);
+CREATE TABLE IF NOT EXISTS crawl_errors (
+    run_id INTEGER,
+    url    TEXT,
+    kind   TEXT,
+    detail TEXT
+);
+CREATE TABLE IF NOT EXISTS index_versions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at  REAL,
+    status      TEXT,          -- building | live | previous | failed | retired
+    n_pages     INTEGER,
+    n_chunks    INTEGER,
+    note        TEXT
+);
+CREATE TABLE IF NOT EXISTS chunks (
+    id          TEXT,
+    version_id  INTEGER,
+    url         TEXT,
+    title       TEXT,
+    section     TEXT,
+    text        TEXT,
+    ord         INTEGER,
+    PRIMARY KEY (id, version_id)
+);
+CREATE TABLE IF NOT EXISTS facts (
+    version_id INTEGER,
+    url        TEXT,
+    subject    TEXT,
+    attribute  TEXT,
+    value      TEXT
+);
+CREATE TABLE IF NOT EXISTS conflicts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    version_id  INTEGER,
+    subject     TEXT,
+    attribute   TEXT,
+    detail_json TEXT,
+    status      TEXT DEFAULT 'open',
+    created_at  REAL
+);
+CREATE TABLE IF NOT EXISTS feedback (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts         REAL,
+    session    TEXT,
+    message_id TEXT,
+    rating     INTEGER,
+    reason     TEXT
+);
+CREATE TABLE IF NOT EXISTS chat_log (
+    ts          REAL,
+    session     TEXT,          -- hashed
+    lang        TEXT,
+    intent      TEXT,
+    outcome     TEXT,          -- answered | not_found | routed | refused | blocked
+    confidence  REAL,
+    latency_ms  INTEGER,
+    n_citations INTEGER
+);
+CREATE TABLE IF NOT EXISTS config_versions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at REAL,
+    author     TEXT,
+    status     TEXT,           -- draft | live | previous | retired
+    body_json  TEXT,
+    note       TEXT
+);
+"""
+
+
+class DB:
+    def __init__(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA foreign_keys=ON")
+        self._conn.executescript(SCHEMA)
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                yield self._conn
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+
+    def execute(self, sql: str, params: tuple | dict = ()) -> sqlite3.Cursor:
+        with self._lock:
+            return self._conn.execute(sql, params)
+
+    def all(self, sql: str, params: tuple | dict = ()) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
+
+    def one(self, sql: str, params: tuple | dict = ()) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(sql, params).fetchone()
+            return dict(row) if row else None
+
+    # ---- index versions ----
+    def live_version(self) -> int | None:
+        row = self.one("SELECT id FROM index_versions WHERE status='live' ORDER BY id DESC LIMIT 1")
+        return row["id"] if row else None
+
+    # ---- config versions ----
+    def live_config(self) -> dict[str, Any]:
+        row = self.one("SELECT body_json FROM config_versions WHERE status='live' ORDER BY id DESC LIMIT 1")
+        return json.loads(row["body_json"]) if row else {}
+
+    def log_chat(self, **kw: Any) -> None:
+        kw.setdefault("ts", time.time())
+        cols = ",".join(kw)
+        qs = ",".join("?" for _ in kw)
+        self.execute(f"INSERT INTO chat_log ({cols}) VALUES ({qs})", tuple(kw.values()))

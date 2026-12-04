@@ -1,0 +1,88 @@
+"""Runtime configuration, read from environment variables prefixed with SAATHI_ (or backend/.env).
+
+Paid providers (Bedrock, Anthropic API) are opt-in twice: the provider must be selected AND
+SAATHI_ALLOW_PAID_CALLS must be true. The default configuration never makes a billable call.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="SAATHI_", env_file=".env", extra="ignore")
+
+    # Storage
+    data_dir: Path = Path("data")
+
+    # Model providers. "offline" / "local" are free and run on this machine.
+    llm_provider: Literal["offline", "bedrock", "anthropic"] = "offline"
+    embed_provider: Literal["local", "bedrock"] = "local"
+    rerank_provider: Literal["none", "bedrock"] = "none"
+    allow_paid_calls: bool = False
+
+    aws_region: str = "ap-south-1"
+    bedrock_answer_model: str = "anthropic.claude-sonnet-5-5"
+    bedrock_router_model: str = "anthropic.claude-haiku-5-5"
+    bedrock_embed_model: str = "amazon.titan-embed-text-v2:0"
+    bedrock_rerank_model: str = "cohere.rerank-v3-5:0"
+    anthropic_answer_model: str = "claude-sonnet-5-5"
+    anthropic_router_model: str = "claude-haiku-5-5"
+
+    # Crawling
+    sitemap_urls: list[str] = [
+        "https://www.au.bank.in/sitemap-index.xml",
+        "https://www.au.bank.in/sitemap.xml",
+    ]
+    allowed_hosts: list[str] = ["www.au.bank.in", "au.bank.in"]
+    exclude_patterns: list[str] = [
+        r"/login",
+        r"/netbanking",
+        r"/careers?/",
+        r"/blog/tag/",
+        r"\.(jpg|jpeg|png|gif|svg|webp|zip|mp4)$",
+    ]
+    user_agent: str = "SaathiPrototypeBot/0.1 (hackathon prototype; respects robots.txt)"
+    crawl_concurrency: int = 2
+    crawl_delay_s: float = 1.0
+    request_timeout_s: float = 20.0
+    max_pages: int = 5000
+    refresh_hour_ist: int = 2  # nightly refresh time; -1 disables the scheduler
+    stale_after_days: int = 365
+
+    # Retrieval and answering
+    chunk_words: int = 220
+    chunk_overlap_words: int = 40
+    top_k: int = 6
+    min_confidence: float = 0.35
+
+    # API
+    admin_token: str = "dev-admin-token"
+    public_keys: list[str] = ["pk_demo_123"]
+    allowed_origins: list[str] = ["*"]
+    rate_limit_per_min: int = 30
+    session_ttl_s: int = 1800
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "saathi.sqlite3"
+
+    @property
+    def index_dir(self) -> Path:
+        return self.data_dir / "index"
+
+    def require_paid(self, what: str) -> None:
+        if not self.allow_paid_calls:
+            raise RuntimeError(
+                f"{what} is a paid provider. Set SAATHI_ALLOW_PAID_CALLS=true to enable it "
+                "(it is off by default so nothing is billed by accident)."
+            )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

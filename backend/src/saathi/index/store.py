@@ -13,7 +13,7 @@ from rank_bm25 import BM25Okapi
 
 from ..db import DB
 from ..ingest.chunker import Chunk, chunk_context
-from ..lang import normalize_query, tokenize, GLOSSARY
+from ..lang import GLOSSARY, normalize_query, stem, tokenize
 from .embeddings import Embedder
 
 
@@ -29,7 +29,7 @@ class Hit:
 def _doc_tokens(text: str) -> list[str]:
     out = []
     for t in tokenize(text):
-        out.extend(GLOSSARY.get(t, t).split())
+        out.extend(stem(x) for x in GLOSSARY.get(t, t).split())
     return out
 
 
@@ -43,6 +43,7 @@ class HybridIndex:
         self.vocab = {t for toks in self.doc_tokens for t in toks if t.isalpha()}
         self.bm25 = BM25Okapi(self.doc_tokens) if chunks else None
         self.token_sets = [set(t) for t in self.doc_tokens]
+        self.idf: dict[str, float] = dict(self.bm25.idf) if self.bm25 else {}
 
     def search(self, query: str, k: int = 6, extra_terms: list[str] | None = None) -> list[Hit]:
         if not self.chunks:

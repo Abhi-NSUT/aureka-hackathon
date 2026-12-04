@@ -52,11 +52,31 @@ GLOSSARY: dict[str, str] = {
     "वीडियो": "video", "मोबाइल": "mobile", "नंबर": "number", "ब्रांच": "branch",
 }
 
-STOPWORDS = {
+# Words that frame a question rather than name what it is about.
+META_WORDS = {
+    "explain", "simple", "simply", "language", "meaning", "means", "mean", "suitable", "compare", "comparison",
+    "latest", "find", "where", "required", "require", "need", "needed", "needs", "kind", "type", "types", "two",
+    "both", "between", "difference", "best", "better", "right", "know", "want", "give", "show", "list",
+    "details", "detail", "information", "info", "words", "easy", "terms", "term", "available", "offer",
+    "offers", "provide", "provides", "current", "new", "steps", "process", "procedure", "do", "next", "anyone",
+    "someone", "really", "thing", "things", "word", "kaun", "kaunsa", "konsa", "kahan", "kab", "kitna", "kitni",
+    "kitne", "milta", "milti", "chahiye", "kaise", "batao", "bataye", "unable", "complete", "what", "should",
+}
+
+HINDI_STOPWORDS = {
+    "पर", "कितना", "कितनी", "कितने", "मिलता", "मिलती", "है", "हैं", "क्या", "के", "की", "का", "को", "में", "से", "लिए",
+    "और", "या", "कैसे", "मुझे", "मेरा", "मेरी", "यह", "वह", "कौन", "कौनसा", "होता", "होती", "बताएं", "बताएँ", "बताइए",
+    "चाहिए", "कहाँ", "कब", "करें", "करना", "सकते", "सकता", "जानकारी", "हो", "एक",
+}
+
+STOPWORDS = HINDI_STOPWORDS | {
     "the", "a", "an", "is", "are", "of", "to", "for", "in", "on", "and", "or", "what", "which", "how", "do", "does",
     "i", "my", "me", "can", "you", "your", "with", "be", "it", "this", "that", "at", "by", "from", "as", "about",
     "please", "tell", "much", "any", "there", "get", "have", "has", "will", "should", "would", "could", "we",
-} | HINGLISH_MARKERS
+    "am", "im", "was", "were", "been", "being", "did", "done", "doing", "who", "whom", "whose", "why", "when",
+    "if", "then", "than", "so", "not", "no", "yes", "all", "some", "more", "most", "other", "also", "just", "only",
+    "very", "into", "out", "up", "down", "over", "after", "before", "again", "here", "now", "our", "us", "them",
+} | HINGLISH_MARKERS | META_WORDS
 
 
 def fold(text: str) -> str:
@@ -65,6 +85,16 @@ def fold(text: str) -> str:
 
 def tokenize(text: str) -> list[str]:
     return TOKEN_RX.findall(fold(text))
+
+
+def stem(tok: str) -> str:
+    """Very light English plural folding: documents->document, charges->charge, policies->policy."""
+    if len(tok) > 4 and tok.isascii() and tok.isalpha():
+        if tok.endswith("ies"):
+            return tok[:-3] + "y"
+        if tok.endswith("s") and not tok.endswith(("ss", "us", "is")):
+            return tok[:-1]
+    return tok
 
 
 def detect_language(text: str) -> str:
@@ -90,10 +120,11 @@ def normalize_query(text: str, vocab: set[str] | None = None) -> list[str]:
     for tok in tokenize(text):
         mapped = GLOSSARY.get(tok)
         if mapped:
-            out.extend(mapped.split())
+            out.extend(stem(m) for m in mapped.split())
             continue
         if tok in STOPWORDS:
             continue
+        tok = stem(tok)
         if vocab and tok not in vocab and len(tok) >= 4 and tok.isalpha():
             match = get_close_matches(tok, vocab, n=1, cutoff=0.8)
             if match:

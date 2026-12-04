@@ -123,6 +123,17 @@ def extract_html(html: str | bytes) -> ExtractedPage:
                 if txt and txt not in seen:
                     seen.add(txt)
                     sections[-1].blocks.append(Block("table", txt))
+            elif name in ("ul", "ol") and not child.find(["table", "ul", "ol"]):
+                items = [_clean(li.get_text(" ")) for li in child.find_all("li")]
+                items = [i for i in items if i and i not in seen]
+                if items and sum(len(i.split()) for i in items) / len(items) <= 6:
+                    joined = "; ".join(items)
+                    seen.update(items)
+                    sections[-1].blocks.append(Block("text", joined))
+                else:
+                    for i in items:
+                        seen.add(i)
+                        sections[-1].blocks.append(Block("text", i))
             elif name in BLOCK_TAGS:
                 txt = _clean(child.get_text(" "))
                 if len(txt) > 2 and txt not in seen:

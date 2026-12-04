@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local data and secrets
+.env
+.env.*
+!.env.example
+data/
+*.sqlite
+*.sqlite3
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Pitch material and problem statement: kept local, not published
+docs/deck-plan.md
+docs/*.pptx
+docs/*.pdf
+plan.md
+*.pptx
+UC1_*.pdf

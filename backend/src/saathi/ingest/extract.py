@@ -1,0 +1,161 @@
+"""Turn raw HTML or PDF into clean, structured sections: headings, paragraphs, lists and tables.
+Navigation, footers, cookie banners and scripts are dropped so they never reach the index."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import re
+from dataclasses import dataclass, field
+
+from bs4 import BeautifulSoup, Tag
+
+from ..lang import detect_language
+
+DROP_TAGS = ["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg", "button"]
+NOISE_RX = re.compile(r"(cookie|consent|breadcrumb|menu|navbar|nav-|footer|header|social|share|popup|modal|banner-ad|newsletter|skip-link)", re.I)
+BLOCK_TAGS = {"p", "li", "td", "th", "dd", "dt", "blockquote", "pre"}
+HEADINGS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4}
+
+
+@dataclass
+class Block:
+    kind: str  # text | table
+    text: str
+
+
+@dataclass
+class Section:
+    heading: str
+    blocks: list[Block] = field(default_factory=list)
+
+
+@dataclass
+class ExtractedPage:
+    title: str
+    canonical: str | None
+    sections: list[Section]
+    lang: str
+    noindex: bool = False
+
+    @property
+    def text(self) -> str:
+        out = []
+        for s in self.sections:
+            if s.heading:
+                out.append(s.heading)
+            out.extend(b.text for b in s.blocks)
+        return "\n".join(out)
+
+    @property
+    def content_hash(self) -> str:
+        norm = re.sub(r"\s+", " ", self.text).strip().lower()
+        return hashlib.sha256(norm.encode()).hexdigest()[:32]
+
+
+def _clean(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _table_to_text(table: Tag) -> str:
+    """Each row becomes a self-contained line 'Header: value | Header: value' so a chunk
+    holding one row still says what each number means."""
+    rows = table.find_all("tr")
+    if not rows:
+        return ""
+    header_cells = rows[0].find_all(["th", "td"])
+    headers = [_clean(c.get_text(" ")) for c in header_cells]
+    has_header = bool(rows[0].find("th")) or (table.find("thead") is not None)
+    lines = []
+    caption = table.find("caption")
+    if caption:
+        lines.append(_clean(caption.get_text(" ")))
+    for r in rows[1:] if has_header else rows:
+        cells = [_clean(c.get_text(" ")) for c in r.find_all(["th", "td"])]
+        if not any(cells):
+            continue
+        if has_header and len(headers) == len(cells):
+            lines.append(" | ".join(f"{h}: {v}" for h, v in zip(headers, cells) if v))
+        else:
+            lines.append(" | ".join(c for c in cells if c))
+    return "\n".join(lines)
+
+
+def extract_html(html: str | bytes) -> ExtractedPage:
+    soup = BeautifulSoup(html, "lxml")
+    robots = soup.find("meta", attrs={"name": re.compile("^robots$", re.I)})
+    noindex = bool(robots and "noindex" in (robots.get("content") or "").lower())
+    canon_tag = soup.find("link", rel=lambda v: v and "canonical" in v)
+    canonical = canon_tag.get("href") if canon_tag else None
+    if not canonical:
+        og = soup.find("meta", property="og:url")
+        canonical = og.get("content") if og else None
+    title = _clean(soup.title.get_text()) if soup.title else ""
+
+    for t in soup(DROP_TAGS):
+        t.decompose()
+    for t in soup.find_all(True):
+        if t.attrs is None:
+            continue
+        ident = " ".join(t.get("class") or []) + " " + (t.get("id") or "")
+        if NOISE_RX.search(ident) and t.name not in ("body", "main", "html"):
+            t.decompose()
+
+    root = soup.find("main") or soup.find("article") or soup.body or soup
+    h1 = root.find("h1")
+    if h1 and _clean(h1.get_text()):
+        title = _clean(h1.get_text())
+
+    sections: list[Section] = [Section(heading="")]
+    seen: set[str] = set()
+
+    def walk(node: Tag) -> None:
+        for child in node.children:
+            if not isinstance(child, Tag):
+                continue
+            name = child.name
+            if name in HEADINGS:
+                txt = _clean(child.get_text(" "))
+                if txt:
+                    sections.append(Section(heading=txt))
+            elif name == "table":
+                txt = _table_to_text(child)
+                if txt and txt not in seen:
+                    seen.add(txt)
+                    sections[-1].blocks.append(Block("table", txt))
+            elif name in BLOCK_TAGS:
+                txt = _clean(child.get_text(" "))
+                if len(txt) > 2 and txt not in seen:
+                    seen.add(txt)
+                    sections[-1].blocks.append(Block("text", txt))
+            else:
+                # div/section/ul etc: descend; but capture bare text in leaf divs
+                if not child.find(list(BLOCK_TAGS) + list(HEADINGS) + ["table", "div", "section", "ul", "ol"]):
+                    txt = _clean(child.get_text(" "))
+                    if len(txt) > 20 and txt not in seen:
+                        seen.add(txt)
+                        sections[-1].blocks.append(Block("text", txt))
+                else:
+                    walk(child)
+
+    walk(root)
+    sections = [s for s in sections if s.blocks]
+    page = ExtractedPage(title=title, canonical=canonical, sections=sections, lang="en", noindex=noindex)
+    page.lang = detect_language(page.text[:3000])
+    return page
+
+
+def extract_pdf(data: bytes, title_hint: str = "") -> ExtractedPage:
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(data))
+    sections = []
+    for i, p in enumerate(reader.pages, 1):
+        txt = (p.extract_text() or "").strip()
+        if txt:
+            lines = [_clean(line) for line in txt.splitlines() if _clean(line)]
+            sections.append(Section(heading=f"Page {i}", blocks=[Block("text", line) for line in lines]))
+    meta_title = (reader.metadata.title if reader.metadata else None) or title_hint
+    page = ExtractedPage(title=_clean(meta_title or "PDF document"), canonical=None, sections=sections, lang="en")
+    page.lang = detect_language(page.text[:3000])
+    return page

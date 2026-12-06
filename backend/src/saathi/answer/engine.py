@@ -225,6 +225,9 @@ class AnswerEngine:
         if routed:
             parts.append(t(intent, lang))
             outcome = "routed"
+            lead = t("lead", lang) + "\n"
+            if body.startswith(lead):  # the routing template already introduces the list
+                body = body[len(lead):]
             cites = self._contact_citations(idx, cites)
         elif intent == Intent.ADVICE:
             parts.append(t(Intent.ADVICE, lang))

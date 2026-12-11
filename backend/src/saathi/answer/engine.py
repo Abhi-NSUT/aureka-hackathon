@@ -226,7 +226,9 @@ class AnswerEngine:
             ans.latency_ms = int((time.perf_counter() - t0) * 1000)
             self.db.log_chat(session=hashlib.sha256(session_id.encode()).hexdigest()[:16], lang=ans.lang,
                              intent=ans.intent, outcome=ans.outcome, confidence=ans.confidence,
-                             latency_ms=ans.latency_ms, n_citations=len(ans.citations))
+                             latency_ms=ans.latency_ms, n_citations=len(ans.citations), answer_id=ans.id)
+            if ans.outcome in ("not_found", "partial") and ans.intent == Intent.INFO.value:
+                self._record_gap(text, ans)
             return ans
 
         inj = check_input(text)
@@ -365,6 +367,31 @@ class AnswerEngine:
                      table=table.to_dict() if table else None, clarify=clarify)
         turns.append(Turn(text, search_query, self._topic_terms(q_tokens), [c.url for c in cites]))
         return done(ans)
+
+    def _record_gap(self, masked_text: str, ans: Answer) -> None:
+        """Keep the keywords of a question the website could not answer: no message text, only the
+        search words (glossary-mapped, stopwords and numbers removed), purged after the retention period."""
+        vocab = getattr(self.store.live(), "vocab", None)
+        masked_text = re.sub(r"\[[A-Z]+ REMOVED\]", " ", masked_text)  # masking placeholders are not keywords
+        raw, fixed = normalize_query(masked_text), normalize_query(masked_text, vocab)
+        if len(raw) == len(fixed):  # keep a typo fix ("persnal" -> "personal"), not a different word
+            fixed = [f if r == f or _plausible_typo(r, f) else r for r, f in zip(raw, fixed)]
+        words: list[str] = []
+        for w in fixed:
+            if w.isalpha() and len(w) > 2 and w not in META_WORDS and w not in words:
+                words.append(w)
+        if not words:
+            return
+        # Group by what the website lacks: words it never uses ("education", "locker"); when every word
+        # is on the site, the content exists but did not answer, so group by the first keywords.
+        missing = [w for w in words if vocab and w not in vocab][:1]
+        subject = " ".join(missing) or " ".join(words[:3])
+        now = time.time()
+        self.db.execute("INSERT INTO content_gaps (ts, lang, outcome, subject, keywords) VALUES (?,?,?,?,?)",
+                        (now, ans.lang, ans.outcome, subject, " ".join(words[:6])))
+        if now - getattr(self, "_gap_purge", 0) > 3600:
+            self._gap_purge = now
+            self.db.execute("DELETE FROM content_gaps WHERE ts < ?", (now - self.s.gap_retention_days * 86400,))
 
     @staticmethod
     def _prefer_named_product(hits: list[Hit], query: str, vocab: set[str]) -> list[Hit]:

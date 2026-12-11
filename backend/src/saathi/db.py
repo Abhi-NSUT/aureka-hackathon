@@ -117,8 +117,33 @@ CREATE TABLE IF NOT EXISTS chat_log (
     outcome     TEXT,          -- answered | not_found | routed | refused | blocked
     confidence  REAL,
     latency_ms  INTEGER,
-    n_citations INTEGER
+    n_citations INTEGER,
+    answer_id   TEXT           -- joins feedback.message_id; no message text is stored
 );
+-- Questions the website could not answer, kept only as masked search keywords (no message text),
+-- so admins can see which content is missing. Purged after gap_retention_days.
+CREATE TABLE IF NOT EXISTS content_gaps (
+    ts       REAL,
+    lang     TEXT,
+    outcome  TEXT,             -- not_found | partial
+    subject  TEXT,             -- what is missing: words the website never uses ("education"), else the first keywords
+    keywords TEXT              -- the question's keywords, e.g. "education loan interest rate"
+);
+CREATE INDEX IF NOT EXISTS content_gaps_ts ON content_gaps(ts);
+CREATE INDEX IF NOT EXISTS chat_log_ts ON chat_log(ts);
+CREATE TABLE IF NOT EXISTS gap_reviews (
+    subject  TEXT PRIMARY KEY,
+    status   TEXT,             -- handled
+    admin    TEXT,
+    ts       REAL
+);
+-- Server errors and rate-limit refusals, for the operations dashboard (path and status only).
+CREATE TABLE IF NOT EXISTS api_events (
+    ts       REAL,
+    path     TEXT,
+    status   INTEGER
+);
+CREATE INDEX IF NOT EXISTS api_events_ts ON api_events(ts);
 CREATE TABLE IF NOT EXISTS emb_cache (
     key TEXT PRIMARY KEY,           -- embedder name + text hash
     vec BLOB
@@ -169,6 +194,8 @@ class DB:
         for col, decl in (("phase", "TEXT"), ("processed", "INTEGER DEFAULT 0"), ("updated_at", "REAL")):
             if col not in have:
                 self._conn.execute(f"ALTER TABLE crawl_runs ADD COLUMN {col} {decl}")
+        if "answer_id" not in {r[1] for r in self._conn.execute("PRAGMA table_info(chat_log)")}:
+            self._conn.execute("ALTER TABLE chat_log ADD COLUMN answer_id TEXT")
         have = {r[1] for r in self._conn.execute("PRAGMA table_info(config_versions)")}
         for col, decl in (("canary_percent", "INTEGER DEFAULT 100"), ("approved_by", "TEXT"), ("approved_at", "REAL"),
                           ("promoted_by", "TEXT"), ("promoted_at", "REAL"), ("served", "INTEGER DEFAULT 0")):

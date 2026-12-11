@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, ValidationError
 from .answer.engine import AnswerEngine
 from .config import Settings, get_settings
 from .config_flow import ConfigFlow, FlowError
+from . import ops
 from .db import DB
 from .index.embeddings import make_embedder
 from .index.store import IndexStore
@@ -71,6 +72,10 @@ class CrawlIn(BaseModel):
 
 class ImportIn(BaseModel):
     path: str
+
+
+class GapIn(BaseModel):
+    subject: str = Field(max_length=200)
 
 
 class ConfigIn(BaseModel):
@@ -368,6 +373,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run_id = svc().pipeline.import_dir(p)
         return {"run": svc().db.one("SELECT * FROM crawl_runs WHERE id=?", (run_id,))}
 
+    @app.get("/admin/v1/metrics", dependencies=[Depends(admin)])
+    def ops_metrics(hours: int = Query(default=24, ge=1, le=24 * 30)):
+        """Traffic, latency, outcome, error and feedback figures for the operations dashboard."""
+        return ops.metrics(svc().db, hours)
+
+    @app.get("/admin/v1/gaps", dependencies=[Depends(admin)])
+    def ops_gaps(days: int = Query(default=30, ge=1, le=365)):
+        """Questions the website could not answer, grouped by their (masked) keywords."""
+        return {"days": days, "retention_days": settings.gap_retention_days, "gaps": ops.content_gaps(svc().db, days)}
+
+    @app.post("/admin/v1/gaps/handled")
+    def gap_handled(body: GapIn, me: str = Depends(admin)):
+        svc().db.execute("INSERT OR REPLACE INTO gap_reviews (subject, status, admin, ts) VALUES (?, 'handled', ?, ?)",
+                         (body.subject, me, time.time()))
+        return {"ok": True}
+
+    @app.get("/metrics", dependencies=[Depends(admin)])
+    def prometheus_metrics():
+        """Prometheus text format (scrape with the admin token as a bearer token)."""
+        return Response(ops.prometheus(svc().db), media_type="text/plain; version=0.0.4")
+
     @app.get("/admin/v1/whoami")
     def whoami(me: str = Depends(admin)):
         f = svc().config
@@ -427,6 +453,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/")
     def demo_page():
         return FileResponse(STATIC / "demo.html")
+
+    @app.middleware("http")
+    async def record_problems(request: Request, call_next):
+        """Count server errors and rate-limit refusals for the dashboard (path and status only)."""
+        try:
+            response = await call_next(request)
+        except Exception:
+            _record_event(request.url.path, 500)
+            raise
+        if response.status_code >= 500 or response.status_code == 429:
+            _record_event(request.url.path, response.status_code)
+        return response
+
+    def _record_event(path: str, status: int) -> None:
+        try:
+            svc().db.execute("INSERT INTO api_events (ts, path, status) VALUES (?, ?, ?)", (time.time(), path[:100], status))
+        except Exception:  # never let bookkeeping turn into another error
+            log.warning("could not record api event", exc_info=True)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception):

@@ -96,6 +96,7 @@ class Settings(BaseSettings):
     # "sqlite": one limit across all server processes; "memory": counted per process.
     rate_limit_store: Literal["sqlite", "memory"] = "sqlite"
     session_ttl_s: int = 1800
+    gap_retention_days: int = 30  # how long keywords of unanswered questions are kept
     # Where follow-up context is kept. "sqlite" lets several server processes share conversations;
     # "memory" is per process (fine for one worker).
     session_store: Literal["sqlite", "memory"] = "sqlite"

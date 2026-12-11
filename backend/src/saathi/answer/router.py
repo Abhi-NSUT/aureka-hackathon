@@ -28,12 +28,13 @@ RULES: list[tuple[Intent, re.Pattern]] = [
                            r"\b(do it for me|kar do|kar dijiye|karwa do)\b")),
     (Intent.PROBLEM, R(r"\b(lost|stolen|kho gaya|kho gayi|chori ho|unable|not able|can'?t|cannot|failed|failing|stuck|not working|error|issue|problem|complaint|complain|fraud|unauthori[sz]ed|wrong(ly)? debited|deducted|not received|nahi ho raha|nahi ho rahi|nahi hua|nahi aaya|atak|dikkat|pareshani|shikayat)\b|"
                        r"(शिकायत|समस्या|नहीं हो रहा)")),
-    (Intent.ADVICE, R(r"\b(suitable for me|best for me|right for me|should i|recommend|which (one )?(is )?(better|best) for me|where (should|to) i invest|mere liye (kaun|kaunsa|konsa|best|sahi)|mujhe kaunsa|kya lena chahiye|invest kar(u|un|na))\b")),
-    (Intent.GREETING, R(r"^\s*(hi|hello|hey|namaste|namaskar|hii+|good (morning|afternoon|evening)|नमस्ते|thanks?|thank you|shukriya|dhanyavad)\b[\s!.?]*$")),
+    (Intent.ADVICE, R(r"\b(suitable for me|best for me|right for me|should i|recommend|which (one )?(is )?(better|best) for me|where (should|to) i invest|mere liye (kaun|kaunsa|konsa|best|sahi)|mujhe kaunsa|kya lena chahiye|invest kar(u|un|na))\b|"
+                      r"(मेरे लिए|मुझे).{0,20}(कौन ?सा|कौनसी|कौन सी).{0,20}(सही|अच्छा|बेहतर|लेना)|(कौन ?सा|कौन सी).{0,25}(सही|बेहतर) (है|रहेगा|रहेगी)")),
+    (Intent.GREETING, R(r"^\s*(hi|hello|hey|namaste|namaskar|hii+|good (morning|afternoon|evening)|नमस्ते|नमस्कार|thanks?|thank you|shukriya|dhanyavad|धन्यवाद)[\s!.?।]*$")),
 ]
 
-BANKING_HINTS = R(r"\b(credit|debit|crd|card|fee|annual|bank|account|khata|deposit|fd|rd|loan|card|kyc|interest|byaj|rate|fee|charges?|balance|atm|neft|rtgs|imps|upi|cheque|branch|ifsc|emi|savings?|insurance|locker|nominee|statement|pension|senior|tax|documents?|eligib\w*|apply|open|ombudsman|grievance|otp|pin|cvv|netbanking|app)\b|"
-                    r"(खाता|ब्याज|बैंक|ऋण|लोन|कार्ड|जमा|शुल्क|बचत|शाखा|एफडी|जुर्माना|फीस|केवाईसी|शिकायत|बैलेंस|एसएमएस)")
+BANKING_HINTS = R(r"\b(credit|debit|crd|cards?|fees?|annual|bank|banking|accounts?|khata|deposits?|fd|rd|loans?|kyc|interest|byaj|rates?|charges?|balance|atm|neft|rtgs|imps|upi|cheque|branch|ifsc|emi|savings?|insurance|locker|nominee|statement|pension|senior|tax|documents?|eligib\w*|apply|open|ombudsman|grievance|otp|pin|cvv|net ?banking|app|beneficiar\w*|limits?|transfers?|mutual funds?|sip|nri|demat|password)\b|"
+                    r"(खाता|ब्याज|बैंक|ऋण|लोन|कार्ड|जमा|शुल्क|बचत|शाखा|एफडी|जुर्माना|फीस|केवाईसी|शिकायत|बैलेंस|एसएमएस|आरडी|यूपीआई|अकाउंट|लाभार्थी|लॉकर|ईएमआई|सीमा)")
 
 
 def classify(text: str) -> Intent:

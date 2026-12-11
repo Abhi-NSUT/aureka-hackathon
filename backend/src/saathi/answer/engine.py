@@ -17,6 +17,7 @@ import uuid
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from difflib import SequenceMatcher
 
 from ..config import Settings
 from ..db import DB
@@ -35,15 +36,18 @@ log = logging.getLogger("saathi.answer")
 
 FOLLOWUP_RX = re.compile(
     r"^\s*(and|aur|what about|how about|uska|iska|uske|iske|usme|isme|woh|wo|same|that|this|it|its|those|they|"
-    r"the other|other one|dusra|doosra|vaisa)\b|\b(it|its|this one|that one|the other one|for them|uska|iska|unka)\b",
+    r"the other|other one|dusra|doosra|vaisa)\b|\b(it|its|this one|that one|the other one|for them|uska|iska|unka)\b|"
+    r"\b(for|about|of|with|in) (that|this|it|them)\b|\b(iske|uske|inke|unke) (liye|baare)\b|(इसके|उसके) (लिए|बारे)",
     re.I,
 )
 NUMERIC_Q_RX = re.compile(r"\b(how much|kitna|kitni|kitne|rate|rates|fee|fees|charge|charges|cost|minimum|maximum|limit|%|byaj|shulk)\b|(कितना|कितनी|दर|शुल्क)", re.I)
 COMPARE_RX = re.compile(r"\b(compare|comparison|vs\.?|versus|difference|differ|better|tulna|antar|farak|fark)\b|(तुलना|अंतर)", re.I)
-SUITABLE_RX = re.compile(r"\b(suitable|best for me|right for me|kaunsa|konsa|which .{0,20} for me)\b", re.I)
+SUITABLE_RX = re.compile(r"\b(suitable|best for me|right for me|kaunsa|konsa|which .{0,20} for me|which .{0,30} should i "
+                         r"(take|choose|get|open|pick|buy|apply for))\b|(कौन ?सा|कौन सी).{0,25}(सही|बेहतर)", re.I)
 PRODUCT_HEADS = {"loan", "card", "account", "deposit", "insurance", "scheme", "plan", "policy", "fund", "bond"}
 PRODUCT_WORDS = {"locker", "insurance", "demat", "forex", "gold", "nps", "ppf", "sukanya", "mutual", "sip",
                  "bond", "wallet", "fastag", "annuity", "trading", "crypto", "pension", "overdraft"}
+COMPLAINT_RX = re.compile(r"\b(complain|complaint|grievance|shikayat|escalate)\w*|शिकायत", re.I)
 ACTION_RX = re.compile(r"\b(block|unblock|freeze|activate|deactivate|cancel|close|transfer|reset|update|change)\b")
 FIND_RX = re.compile(r"\b(where (can|do|would) i (find|get|see|check)|where is|link (to|for)|kahan (milega|milegi|milenge|hai|dekhein|dekhu)|kidhar)\b|कहाँ", re.I)
 CONTACT_QUERY = "customer care contact grievance complaint"
@@ -137,6 +141,12 @@ def _units(text: str, section: str = "", title: str = "") -> list[tuple[str, str
     return out
 
 
+def _plausible_typo(typed: str, corrected: str) -> bool:
+    """A real typo keeps its first letter and most of its letters (persnal -> personal); a
+    different word that merely looks similar (education -> deduction) does not."""
+    return typed[:1] == corrected[:1] and SequenceMatcher(None, typed, corrected).ratio() >= 0.85
+
+
 class AnswerEngine:
     def __init__(self, settings: Settings, db: DB, store: IndexStore, llm: LLM | None = None):
         self.s = settings
@@ -187,10 +197,13 @@ class AnswerEngine:
                                search_query))
         if intent == Intent.ACCOUNT:
             search_query += " net banking mobile app customer care"
+        if intent == Intent.PROBLEM and COMPLAINT_RX.search(text):
+            search_query += " grievance redressal complaint"
         if intent == Intent.TRANSACTION:  # weight the action ("block", "close") over the object
             extra = extra + [v for v in ACTION_RX.findall(text.lower())] * 2
         hits = idx.search(search_query, k=self.s.top_k, extra_terms=extra)
         conf = self._confidence(hits)
+        hits = self._prefer_named_product(hits, " ".join([search_query, *extra]), idx.vocab)
 
         if intent == Intent.OUT_OF_SCOPE and conf < 0.6:
             return done(Answer(aid, t(Intent.OUT_OF_SCOPE, lang), [], intent.value, lang, "refused", conf,
@@ -269,7 +282,7 @@ class AnswerEngine:
         parts.append(body)
         clarify = None
         if intent == Intent.ADVICE and SUITABLE_RX.search(text):
-            clarify = clarify_suitable(text, self._product_catalog(), lang)
+            clarify = clarify_suitable(text + " " + " ".join(normalize_query(text)), self._product_catalog(), lang)
             if clarify and clarify.get("asks") == "type":
                 # no product named yet: quoting a random page would be noise, just ask
                 parts = [*warnings, t(Intent.ADVICE, lang)]
@@ -295,6 +308,24 @@ class AnswerEngine:
                      table=table.to_dict() if table else None, clarify=clarify)
         turns.append(Turn(text, search_query, self._topic_terms(q_tokens), [c.url for c in cites]))
         return done(ans)
+
+    @staticmethod
+    def _prefer_named_product(hits: list[Hit], query: str, vocab: set[str]) -> list[Hit]:
+        """'Do current accounts earn interest?': the Current Account page beats a savings page that
+        happens to say more about interest. Hits whose title names the product move up, in order, and
+        pages about a different product are set aside (unless nothing else is left)."""
+        named = products_in(query + " " + " ".join(normalize_query(query, vocab)))
+        if not named:
+            return hits
+        def names_it(h: Hit) -> bool:
+            title = h.chunk.title.lower()
+            return any(n in title or n.rstrip("s") + "s" in title for n in named)
+
+        def names_other(h: Hit) -> bool:  # e.g. the Home Loan page when the question is about savings
+            return bool(products_in(h.chunk.title)) and not names_it(h)
+
+        kept = [h for h in hits if not names_other(h)] or hits
+        return sorted(kept, key=lambda h: not names_it(h))  # stable: keeps search order within each group
 
     # ------------------------------------------------------------------ calculators
     @staticmethod
@@ -385,7 +416,9 @@ class AnswerEngine:
             usable = [h for h in hits if lang == "hi" or not has_devanagari(h.chunk.title)]
             names = products_in(label) or [label.lower()]
             # the product's own page beats an FAQ that happens to mention it
-            hit = next((h for h in usable if any(n in h.chunk.title.lower() for n in names)), usable[0] if usable else None)
+            named = [h for h in usable if any(n in h.chunk.title.lower() for n in names)]
+            # "Savings Account" over "Basic Savings Account" when the customer said "savings account"
+            hit = min(named, key=lambda h: len(h.chunk.title)) if named else (usable[0] if usable else None)
             if hit is None:
                 return None
             page = self.db.one("SELECT url, title, text FROM pages WHERE url=? AND status='ok'", (hit.chunk.url,))
@@ -408,10 +441,13 @@ class AnswerEngine:
         """True when the question names a product the website never mentions, e.g. 'gold loan'
         or 'locker' on a site without them. Other unknown words (typos, filler) don't count."""
         toks = normalize_query(query, vocab)
+        raw = normalize_query(query)  # same tokens before typo correction
         for i, tk in enumerate(toks):
+            nxt = toks[i + 1] if i + 1 < len(toks) else ""
+            if i < len(raw) and raw[i] != tk and nxt in PRODUCT_HEADS and not _plausible_typo(raw[i], tk):
+                return True  # "education loan" must not be "corrected" into "deduction loan"
             if not tk.isalpha() or tk in vocab or tk in META_WORDS:
                 continue
-            nxt = toks[i + 1] if i + 1 < len(toks) else ""
             if tk in PRODUCT_WORDS or (nxt in PRODUCT_HEADS and len(tk) > 2):
                 return True
         return False
@@ -425,7 +461,11 @@ class AnswerEngine:
         if not turns:
             return text, []
         prev = turns[-1]
-        is_followup = bool(FOLLOWUP_RX.search(text)) or len(re.findall(r"\w+", text)) <= 4
+        n_words = len(re.findall(r"\w+", text))
+        names_none = not products_in(text + " " + " ".join(normalize_query(text)))
+        prev_named = bool(products_in(prev.search_query + " " + " ".join(prev.topic_terms)))
+        is_followup = (bool(FOLLOWUP_RX.search(text)) or n_words <= 4
+                       or (n_words <= 6 and names_none and prev_named))  # "minimum kitna jama karna hoga?"
         if not is_followup:
             return text, []
         if self.llm is not None:

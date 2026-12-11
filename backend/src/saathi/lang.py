@@ -55,6 +55,14 @@ GLOSSARY: dict[str, str] = {
     "एफडी": "fixed deposit", "केवाईसी": "kyc", "शाखा": "branch", "एटीएम": "atm", "पेंशन": "pension",
     "जुर्माना": "penalty", "तोड़ने": "withdrawal", "तोड़ना": "withdrawal", "एसएमएस": "sms", "अलर्ट": "alert",
     "वीडियो": "video", "मोबाइल": "mobile", "नंबर": "number", "ब्रांच": "branch",
+    # English banking words written in Devanagari
+    "आरडी": "recurring deposit", "यूपीआई": "upi", "करंट": "current", "अकाउंट": "account", "पर्सनल": "personal",
+    "होम": "home", "सेविंग्स": "savings", "बेसिक": "basic", "क्लासिक": "classic", "प्लैटिनम": "platinum",
+    "प्रीमियम": "premium", "लाभार्थी": "beneficiary", "लॉकर": "locker", "प्रीपेमेंट": "prepayment",
+    "ईएमआई": "emi", "नेट": "net", "बैंकिंग": "banking", "पासवर्ड": "password", "सीमा": "limit", "लिमिट": "limit",
+    "दैनिक": "daily", "रोज़": "daily", "रोज": "daily", "प्रोसेसिंग": "processing", "चुकाने": "prepayment",
+    "ऑफ़र": "offer", "ऑफर": "offer",
+    "chukane": "prepayment", "chukana": "prepayment", "naye": "new", "naya": "new", "ghante": "hours",
 }
 
 # Words that frame a question rather than name what it is about.

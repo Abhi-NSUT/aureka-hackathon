@@ -107,3 +107,34 @@ def test_llm_path_verifies_numbers_and_renumbers_citations(settings, db, demo_st
     assert "7.25%" in a.text and "9.99" not in a.text          # invented number removed
     assert "[1]" in a.text and len(a.citations) == 1            # citations renumbered from 1
     assert a.citations[0].url.endswith("fixed-deposit")
+
+
+def test_hindi_borrowed_banking_words_are_understood(settings, db, demo_store):
+    e = AnswerEngine(settings, db, demo_store)
+    a = e.answer("h1", "यूपीआई की दैनिक सीमा कितनी है?")
+    assert a.outcome == "answered" and "1 lakh" in a.text
+    assert e.answer("h2", "नमस्ते").outcome == "greeting"
+
+
+def test_question_about_one_product_cites_that_product(settings, db, demo_store):
+    a = AnswerEngine(settings, db, demo_store).answer("p1", "Do current accounts earn interest?")
+    assert [c.url.rsplit("/", 1)[-1] for c in a.citations][0] == "current-account"
+
+
+def test_unknown_product_is_not_typo_corrected_into_a_known_word(settings, db, demo_store):
+    # "education" looks like "deduction" (on the FD page) but is a different word
+    a = AnswerEngine(settings, db, demo_store).answer("u1", "Do you offer education loans?")
+    assert a.outcome == "not_found"
+
+
+def test_follow_up_with_for_that_keeps_the_topic(settings, db, demo_store):
+    e = AnswerEngine(settings, db, demo_store)
+    e.answer("f1", "How do I open a savings account?")
+    a = e.answer("f1", "what documents do I need for that?")
+    assert "PAN" in a.text and not any("home-loan" in c.url for c in a.citations)
+
+
+def test_short_follow_up_without_product_keeps_the_previous_product(settings, db, demo_store):
+    e = AnswerEngine(settings, db, demo_store)
+    e.answer("f2", "RD kya hota hai?")
+    assert "500" in e.answer("f2", "minimum kitna jama karna hoga?").text

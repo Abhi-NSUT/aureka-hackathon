@@ -92,7 +92,14 @@ Six layers, each assuming the one before it can fail:
 5. **Output checks:** every number in an answer must appear in the page it cites, or that sentence is dropped; claims of having performed an action are removed; PII is re-scanned.
 6. **Audit:** chat logs store only a hashed session id, language, intent, outcome, confidence and latency, never the message text.
    Follow-up questions need short-term memory: the last 6 questions of a conversation (after masking) are kept
-   under a hashed session id for 30 minutes (`session_ttl_s`) and then deleted.
+   under a hashed session id for 30 minutes (`session_ttl_s`) and then deleted. For the content-gap report,
+   questions the site could not answer are kept only as masked keywords (no message text, no numbers) for
+   30 days (`gap_retention_days`).
+
+**Operations:** the admin console shows answers per hour, p95 latency, the share of questions without a
+reliable answer, server errors, rate-limit refusals and 👎 share (24 hours or 7 days, by language), and a
+content-gap report grouped by the subject the website lacks. `/metrics` serves the same figures in
+Prometheus format (admin token as bearer token).
 
 The assistant gives general information, not personal financial advice (advice questions get a notice
 and a pointer to an advisor), and it never performs or claims to perform transactions.

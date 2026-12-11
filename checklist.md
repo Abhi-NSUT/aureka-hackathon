@@ -22,6 +22,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] Detect stale or outdated content. *Pages not changed for `stale_after_days` are counted, and each page's own dates are checked at every index build: expired offers ("valid till 31 March 2024"), old "last updated / as on / w.e.f." dates and past financial years, in English and Hindi. Listed in the admin console with a review button; answers that quote an expired statement name it and warn.*
 - [x] Admin backend: trigger an on-demand refresh (full or specific URLs)
 - [x] Admin backend: crawl status, failures per URL, last successful update
+- [x] Content-gap report: questions the website can't answer, grouped by the missing subject ("education", "locker"), across languages; masked keywords only, kept 30 days; "mark handled"
 - [x] Index versioning with rollback; a broken build never replaces the live index
 - [x] Priority order: rates, charges, KYC and product pages are crawled first (configurable `priority_patterns`)
 - [x] Parallel extraction: pages are parsed in a process pool while downloads continue
@@ -94,8 +95,8 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [ ] Caching (semantic answer cache): designed only
 - [x] Rate limiting, timeouts, retries (crawler retries with backoff; API timeout)
 - [~] Graceful failure. *Generic error handler and timeout messages; if the model fails or is rate-limited, the answer falls back to the offline extractive answer. No time limit on a slow model yet.*
-- [ ] Monitoring, alerting, operational dashboards (CloudWatch). *Basic stats on the admin console only.*
-- [~] Logging. *Chat and crawl logs in SQLite; no centralised logging.*
+- [~] Monitoring, alerting, operational dashboards. *Operations dashboard in the admin console (traffic, p95 latency, unanswered share, server errors, rate-limit refusals, 👎 share; 24 h / 7 days; by language) and a Prometheus `/metrics` endpoint. No alerting and no CloudWatch yet.*
+- [~] Logging. *Chat, crawl, server-error and rate-limit logs in SQLite (no message text); no centralised logging.*
 - [ ] Cost monitoring and measured cost per interaction (estimate only, in the deck)
 - [ ] Separate dev / test / prod environments
 - [~] Secure credentials and configuration. *Settings come from env / `.env` (gitignored); Secrets Manager not used.*
@@ -180,10 +181,10 @@ server processes · second-admin approval and canary release for config changes.
 
 Ordered by how much each closes a gap the judges score.
 
-1. **Operations dashboard in the admin console** (Task 6: monitoring). Requests per minute, p50/p95
+1. ~~**Operations dashboard in the admin console**~~ (done) Requests per minute, p50/p95
    latency, error rate, "not found" rate and 👎 rate over time, split by language and outcome, plus a
    `/metrics` endpoint that Prometheus or CloudWatch could read later.
-2. **Content-gap report** (Tasks 1-2). The questions customers ask that the website cannot answer,
+2. ~~**Content-gap report**~~ (done) The questions customers ask that the website cannot answer,
    grouped by topic and masked, so the bank sees which pages to write or fix.
 3. **Answer cache and an answer deadline** (Task 6: caching, graceful failure). Repeated questions
    answered from a cache that is cleared whenever a new index goes live; a slow model is cut off after a

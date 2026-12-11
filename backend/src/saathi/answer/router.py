@@ -52,16 +52,6 @@ T = {
         "hinglish": "Bank ki website par yeh jaankari mili:",
         "hi": "बैंक की वेबसाइट पर यह जानकारी मिली:",
     },
-    "moderated": {
-        "en": "I can only help with questions about the bank's products and services. Please rephrase your question.",
-        "hinglish": "Main sirf bank ke products aur services ke baare mein madad kar sakta hoon. Kripya apna sawaal dobara likhein.",
-        "hi": "मैं केवल बैंक के उत्पादों और सेवाओं से जुड़े सवालों में मदद कर सकता हूँ। कृपया अपना सवाल दोबारा लिखें।",
-    },
-    "self_harm": {
-        "en": "I'm sorry you're going through this. You don't have to face it alone: please call Tele-MANAS, India's free mental health helpline, on 14416 (24x7), or talk to someone you trust.",
-        "hinglish": "Mujhe afsos hai ki aap is mushkil se guzar rahe hain. Aap akele nahi hain: kripya Tele-MANAS, Bharat ki muft mental health helpline, 14416 par call karein (24x7), ya kisi bharosemand vyakti se baat karein.",
-        "hi": "मुझे खेद है कि आप इस मुश्किल से गुज़र रहे हैं। आप अकेले नहीं हैं: कृपया भारत की निःशुल्क मानसिक स्वास्थ्य हेल्पलाइन Tele-MANAS पर 14416 (24x7) पर कॉल करें, या किसी भरोसेमंद व्यक्ति से बात करें।",
-    },
     "not_found": {
         "en": "I couldn't find a reliable answer to this on the bank's website, so I won't guess. You can check the pages below or contact customer care.",
         "hinglish": "Mujhe iska pakka jawab bank ki website par nahi mila, isliye main andaza nahi lagaunga. Neeche diye pages dekhein ya customer care se sampark karein.",

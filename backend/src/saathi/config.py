@@ -7,7 +7,6 @@ SAATHI_ALLOW_PAID_CALLS must be true. The default configuration never makes a bi
 from __future__ import annotations
 
 from functools import lru_cache
-import os
 from pathlib import Path
 from typing import Literal
 
@@ -24,18 +23,9 @@ class Settings(BaseSettings):
     # Model providers. "offline" / "local" are free and run on this machine.
     # groq, gemini, openrouter and ollama are free-tier / local models reached through one
     # OpenAI-compatible connector; "openai_compat" is any other such endpoint (counted as paid).
-    llm_provider: Literal["offline", "groq", "gemini", "openrouter", "ollama", "openai_compat", "openai",
+    llm_provider: Literal["offline", "groq", "gemini", "openrouter", "ollama", "openai_compat",
                           "bedrock", "anthropic"] = "offline"
-    embed_provider: Literal["local", "bedrock", "openai"] = "local"
-    # Extra input check by OpenAI's moderation model (free with an OpenAI key); the local checks always run.
-    moderation_provider: Literal["none", "openai"] = "none"
-    # OpenAI key for embeddings and moderation (also used by llm_provider=openai if SAATHI_LLM_API_KEY is unset).
-    # Falls back to the OPENAI_API_KEY environment variable. Never commit it.
-    openai_api_key: SecretStr = SecretStr("")
-    openai_base_url: str = "https://api.openai.com/v1"
-    openai_embed_model: str = "text-embedding-3-small"
-    openai_embed_dim: int = 512
-    openai_moderation_model: str = "omni-moderation-latest"
+    embed_provider: Literal["local", "bedrock"] = "local"
     rerank_provider: Literal["none", "bedrock"] = "none"
     allow_paid_calls: bool = False
 
@@ -128,9 +118,6 @@ class Settings(BaseSettings):
     @property
     def index_dir(self) -> Path:
         return self.data_dir / "index"
-
-    def openai_key(self) -> str:
-        return self.openai_api_key.get_secret_value() or os.environ.get("OPENAI_API_KEY", "")
 
     def require_paid(self, what: str) -> None:
         if not self.allow_paid_calls:

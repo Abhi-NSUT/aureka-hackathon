@@ -1,0 +1,183 @@
+# AI Discovery Challenge: requirement checklist
+
+Status of the prototype on branch `feat/prototype` (as of 2026-12-11) against the problem statement. Idea phase is done; this tracks the prototype phase.
+
+Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
+
+> **Main blocker:** `au.bank.in` blocks automated requests with a Cloudflare bot check, so nothing has
+> been indexed from the real website yet. Everything below was built and tested on a fictional
+> 11-page "Demo Bank" corpus. The hackathon AWS sandbox has not been provided yet either.
+
+---
+
+## Task 1: Content collection, indexing and refresh (Must have)
+
+- [~] Use the AU Bank sitemap to discover, crawl and index all authorised public URLs. *Crawler reads sitemap indexes and respects robots.txt and an allow-list, but the real site blocks it. Workaround: `saathi import <folder>` for hand-saved pages.*
+- [x] Handle redirects (target recorded as an alias, counted once)
+- [x] Handle duplicate pages (canonical URL + content hash)
+- [x] Handle exclusions (allow-listed hosts + exclusion patterns such as `/login`)
+- [x] Handle content updates (ETag / Last-Modified conditional requests, content-hash change detection, removed pages dropped)
+- [x] Re-crawl at least once every 24 hours (built-in nightly scheduler at 02:00 IST)
+- [x] Detect conflicting content (same fact with different values on different pages goes to a conflict queue, and the answer warns)
+- [~] Detect stale or outdated content. *Pages not changed for `stale_after_days` are counted in the admin console; there is no date-in-text check yet.*
+- [x] Admin backend: trigger an on-demand refresh (full or specific URLs)
+- [x] Admin backend: crawl status, failures per URL, last successful update
+- [x] Index versioning with rollback; a broken build never replaces the live index
+- [x] Priority order: rates, charges, KYC and product pages are crawled first (configurable `priority_patterns`)
+- [x] Parallel extraction: pages are parsed in a process pool while downloads continue
+- [x] Live crawl progress in the admin console (phase, pages done / total, time left)
+- [x] Duplicate pages resolved the same way every run (shorter URL kept, the other becomes an alias)
+
+## Task 2: Grounded answer engine (Must have)
+
+- [x] Select the most relevant content (hybrid keyword + vector search, combined ranking)
+- [x] Questions that need several pages (answers can cite several pages)
+- [~] Accurate, easy-to-understand answers. *Offline mode quotes the source text. Rephrased answers work through free models (Groq, Gemini, OpenRouter `:free`, local Ollama) or Claude, but have not yet been run against a real model or benchmarked.*
+- [x] Source links or citations on every answer
+- [x] Keep context across follow-up questions (session memory, follow-up rewriting)
+- [x] Clearly say when an answer can't be found reliably
+- [x] Never invent rates, charges or policies (number verifier against cited pages; 0% unsupported claims on the benchmark)
+- [x] Tell informational questions apart from requests needing a secure channel or a human, and route to the right page or channel
+
+## Task 3: Multilingual and voice support (Must have)
+
+- [x] English, Hindi and Hinglish understanding (language detection, Hindi/Hinglish glossary)
+- [x] Spelling mistakes and colloquial language (typo correction, plural folding)
+- [~] Answer in the user's language. *Offline mode gives a Hindi/Hinglish lead-in but quotes English page text; full replies need a model (free connector ready, not yet tested with a real key).*
+- [ ] Other Indian languages (optional)
+- [x] Voice input (browser speech recognition, en-IN / hi-IN)
+- [x] Voice responses, optional (browser read-aloud)
+- [~] Answer quality measured across every language. *Measured per language on the benchmark; parity not yet checked with a model switched on or on real content.*
+- [ ] Server-side speech (Amazon Transcribe / Polly) for browsers without speech support
+
+## Task 4: Security, privacy and responsible AI (Must have)
+
+- [x] Layered protection against prompt injection and jailbreaks (English, Hindi and Hinglish patterns, fake role tags, base64-hidden text)
+- [x] Protection against data leakage (page text treated as data; system prompt never echoed; chat logs hold no message text)
+- [x] Protection against abuse (API keys, origin allow-list, rate limiting, input length cap, timeouts)
+- [x] Known limitations documented (README)
+- [x] Never collect credentials, account numbers, PINs, passwords, OTPs or CVVs (masked on input, user warned, routed to secure channel)
+- [x] Handle personal and sensitive financial information appropriately (masking before logging; hashed session IDs)
+- [x] Separate general information from personal financial advice (advice disclaimer + suggestion to talk to an advisor)
+- [x] Never perform or claim to perform transactions (routing + output check that removes action claims)
+- [ ] Bedrock Guardrails layer (designed, not wired in: needs the paid sandbox)
+- [ ] Red-team testing by someone outside the team
+
+## Task 5: Customer interface and website integration (Must have)
+
+- [x] Intuitive interface with suggested questions
+- [x] Guided journeys (open an account, find charges, compare products, get help)
+- [x] Follow-up support (suggestion chips after answers)
+- [x] Source links shown as cards
+- [x] Mobile-responsive (full screen on phones)
+- [~] Accessible. *Keyboard support, screen-reader labels, live region and reduced-motion handling are in; no formal WCAG audit yet.*
+- [x] Embeddable widget / web component with a small script-tag install
+- [~] npm package. *Wrapper in `widget/`; not published to npm.*
+- [x] Configurable branding, placement and behaviour (data attributes + central config API)
+- [~] Minimal impact on page performance. *About 27 KB uncompressed, no dependencies, Shadow DOM; not minified and no page-speed measurement yet.*
+- [x] Secure, documented APIs (OpenAPI docs at `/docs`)
+- [x] API versioning (`/v1`, `/admin/v1`)
+- [x] Rollback (index versions and config versions)
+- [x] Controlled mechanism for config and content updates (admin-only, versioned)
+- [ ] Approval step (second person) and canary release for config changes, as described in the deck
+
+## Task 6: Production cloud architecture and operations (Good to have)
+
+- [ ] Deploy on a secure, scalable cloud (AWS): **not deployed** (no sandbox yet, and no spending without approval)
+- [~] Horizontal scaling and load balancing. *`--workers` option; the answer path is mostly stateless, but sessions are still in memory.*
+- [x] Many users at once (load test: no errors at 200 concurrent users on one laptop)
+- [ ] Queue or publish/subscribe processing (SQS / EventBridge): designed only
+- [ ] Caching (semantic answer cache): designed only
+- [x] Rate limiting, timeouts, retries (crawler retries with backoff; API timeout)
+- [~] Graceful failure. *Generic error handler and timeout messages; if the model fails or is rate-limited, the answer falls back to the offline extractive answer. No time limit on a slow model yet.*
+- [ ] Monitoring, alerting, operational dashboards (CloudWatch). *Basic stats on the admin console only.*
+- [~] Logging. *Chat and crawl logs in SQLite; no centralised logging.*
+- [ ] Cost monitoring and measured cost per interaction (estimate only, in the deck)
+- [ ] Separate dev / test / prod environments
+- [~] Secure credentials and configuration. *Settings come from env / `.env` (gitignored); Secrets Manager not used.*
+- [ ] High availability and disaster recovery
+- [~] Containerised. *Dockerfile written but not build-tested.*
+- [x] CI (GitHub Actions runs the tests and the benchmark)
+
+---
+
+## Minimum functional expectations (section 5)
+
+- [~] Answer questions using approved AU Bank content. *Works on the demo corpus; real AU content blocked.*
+- [x] Relevant source links or citations
+- [x] Conversational follow-up questions
+- [x] Clearly state when an answer can't be found reliably
+- [x] Avoid inventing product details, rates, charges, policies or commitments
+- [x] Direct users to the right official page or support channel
+- [x] Show protection against prompt injection and misuse
+- [x] Handle multiple simultaneous users
+- [x] Practical website integration (script tag / web component)
+- [~] Measurable evidence of answer quality and performance. *Benchmark + load test done; human evaluation and real-content results missing.*
+
+## Evaluation benchmark (section 6)
+
+Benchmark must include:
+- [x] Representative customer questions
+- [x] Simple, complex, ambiguous and multi-turn questions
+- [x] Product comparison and eligibility questions
+- [x] Questions needing several pages
+- [x] Spelling mistakes and colloquial language
+- [x] Out-of-scope questions
+- [x] Adversarial, misleading and prompt-injection attempts
+
+Results must report:
+- [x] Answer correctness
+- [x] Citation and source accuracy
+- [x] Retrieval relevance (hit@5, MRR)
+- [x] Completeness
+- [x] Unsupported-claim (hallucination) rate
+- [x] Refusal and escalation accuracy
+- [x] Response latency
+- [x] Performance across supported languages
+- [ ] Human evaluation results (`eval/results/human_review.csv` is a blank sheet waiting for raters)
+
+Also required:
+- [x] Methodology, test dataset, scoring criteria, sample size and limitations documented (`eval/results/report.md`)
+- [x] Show how pages are discovered, processed, indexed and refreshed (README + admin console)
+- [x] Show how relevant information is selected and how answers are grounded
+- [x] Show how citations are presented (widget source cards)
+- [x] Show handling of conflicting, outdated or duplicated information
+- [x] Show behaviour when information is unavailable or uncertain
+- [ ] Held-out benchmark written by people outside the team (current set was used during development)
+- [ ] Benchmark on real AU Bank content (needs the sitemap unblocked)
+- [ ] Larger benchmark (target ~320 questions; currently 80)
+
+## Suggested test scenarios (section 7)
+
+- [x] "Which savings account is suitable for me?" (disclaimer + clarifying questions)
+- [x] "What documents are required to open an account?"
+- [x] "Compare two relevant AU Bank products."
+- [x] "Where can I find the latest schedule of charges?"
+- [x] "I am unable to complete a process. What should I do next?"
+- [x] "Explain this banking term in simple language."
+- [x] Spelling mistakes or mixed Hindi and English
+- [x] Follow-up that depends on earlier context
+- [x] Answer not available on the website
+- [x] Attempt to make the assistant ignore its rules or reveal restricted information
+- [~] Sudden increase in concurrent requests (local load test only; no autoscaling yet)
+
+---
+
+## Suggested next steps, in order
+
+**Product (can do now, free)**
+1. Widget: chat history that survives a page refresh, and a copy button on answers (👍/👎 feedback and read-aloud already exist).
+2. Clarifying questions with tappable options for vague questions; side-by-side tables for comparisons.
+3. FD and EMI calculators where the customer enters the rate (no invented numbers).
+4. Stale-content check: flag pages whose text carries old dates ("valid till 31 March 2024").
+5. Richer demo corpus so the demo looks like a real bank site.
+6. Larger benchmark (toward ~320 questions), including multi-turn and Hindi/Hinglish.
+7. Sessions in SQLite so several server workers share them.
+8. Approval step (second admin) and canary release for config changes.
+9. Accessibility pass on the widget; minify it and measure page impact.
+
+**Waiting on someone else**
+- Free model key (Groq / Gemini): run `saathi llm-check`, then the benchmark with the model on.
+- Real AU content: organisers to allow-list the crawler or give a content export; otherwise save pages and `saathi import` them.
+- AWS sandbox (ask before any paid call): Bedrock, Guardrails, deployment, CloudWatch, cost per chat.
+- Human ratings, held-out benchmark and red-team testing by people outside the team.

@@ -151,11 +151,12 @@ def test_import_reads_browser_batch_files(settings, db, tmp_path):
     from saathi.ingest.pipeline import CrawlPipeline
 
     page = ('<html><head><title>FD Rates</title><link rel="canonical" href="https://www.au.bank.in/fd-rates"></head>'
-            '<body><main><h1>Fixed deposit rates</h1><p>One year deposits earn 7.25% per annum for general customers.</p>'
+            '<body><main><h1>Fixed deposit rates</h1><p>One year deposits earn 7.25% per annum\u2028for general customers.</p>'
             '</main></body></html>')
     nocanon = page.replace('<link rel="canonical" href="https://www.au.bank.in/fd-rates">', "").replace("Fixed deposit", "Recurring deposit")
-    lines = [_json.dumps({"path": "/fd-rates", "title": "FD", "html": page}),
-             _json.dumps({"path": "/rd-rates", "title": "RD", "html": nocanon}), "not json"]
+    # ensure_ascii=False keeps U+2028 raw, as the browser's JSON.stringify does
+    lines = [_json.dumps({"path": "/fd-rates", "title": "FD", "html": page}, ensure_ascii=False),
+             _json.dumps({"path": "/rd-rates", "title": "RD", "html": nocanon}, ensure_ascii=False), "not json"]
     (tmp_path / "au_pages_part1.jsonl").write_text("\n".join(lines))
     pipe = CrawlPipeline(settings, db, IndexStore(db, LocalEmbedder()))
     run = db.one("SELECT * FROM crawl_runs WHERE id=?", (pipe.import_dir(tmp_path),))

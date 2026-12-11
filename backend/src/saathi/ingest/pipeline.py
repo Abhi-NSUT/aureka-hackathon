@@ -336,7 +336,7 @@ class CrawlPipeline:
         # Batch files from a browser session: one JSON object per line, {"path", "title", "html"}.
         bundled: list[tuple[str, bytes, str]] = []
         for jf in sorted(path.rglob("*.jsonl")):
-            for line in jf.read_text(encoding="utf-8").splitlines():
+            for line in jf.read_text(encoding="utf-8").split("\n"):  # not splitlines(): pages can hold U+2028
                 try:
                     rec = json.loads(line)
                     bundled.append((f"{jf.name}:{rec['path']}", rec["html"].encode(), base_url.rstrip("/") + rec["path"]))

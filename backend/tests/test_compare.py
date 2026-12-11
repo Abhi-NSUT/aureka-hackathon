@@ -39,6 +39,7 @@ def test_suitable_question_offers_options_from_the_site(settings, db, demo_store
     e = AnswerEngine(settings, db, demo_store)
     a = e.answer("s1", "Which account is suitable for me?")
     labels = [o["label"] for o in a.clarify["options"]]
+    assert a.outcome == "clarify" and not a.citations  # no product named yet: just ask
     assert {"Savings account", "Fixed deposit", "Credit card"} <= set(labels)
     b = e.answer("s2", a.clarify["options"][labels.index("Savings account")]["message"])
     assert any("balance" in o["message"] or "interest" in o["message"] for o in b.clarify["options"])

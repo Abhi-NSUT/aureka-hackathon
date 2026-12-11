@@ -281,14 +281,14 @@ def clarify_suitable(question: str, cat: dict[str, set[str]], lang: str) -> dict
         types = (of_kind if len(of_kind) >= 2 else list(cat))[:4]
         if len(types) < 2:
             return None
-        return {"question": ASK_TYPE[lang],
+        return {"question": ASK_TYPE[lang], "asks": "type",
                 "options": [_option(p[0].upper() + p[1:], _q_suitable(p, lang)) for p in types]}
     product = asked[0]
     attrs = [a for a in ATTRIBUTES if a in cat[product] and a not in SKIP_ATTRS][:3]
     options = [_option(a[0].upper() + a[1:], _q_attr(a, product, lang)) for a in attrs]
     options.append(_option({"en": "Documents needed", "hinglish": "Documents", "hi": "दस्तावेज़"}[lang],
                            _q_docs(product, lang)))
-    return {"question": ASK_PRIORITY[lang], "options": options}
+    return {"question": ASK_PRIORITY[lang], "asks": "priority", "options": options}
 
 
 def clarify_ambiguous(question: str, cat: dict[str, set[str]], lang: str) -> dict | None:
@@ -306,7 +306,7 @@ def clarify_ambiguous(question: str, cat: dict[str, set[str]], lang: str) -> dic
         label_attr = attr
     if len(have) < 2:
         return None
-    return {"question": ASK_WHICH[lang],
+    return {"question": ASK_WHICH[lang], "asks": "product",
             "options": [_option(p[0].upper() + p[1:], _q_attr(label_attr, p, lang)) for p in have[:4]]}
 
 

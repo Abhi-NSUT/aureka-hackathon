@@ -75,6 +75,13 @@
     ".src:hover{border-color:var(--brand)}",
     ".src b{color:var(--brand)}",
     ".src span{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:300px}",
+    ".tbl{overflow-x:auto;margin:6px 0 4px;border:1px solid var(--line);border-radius:10px;background:#fff}",
+    ".tbl table{border-collapse:collapse;width:100%;font-size:13px}",
+    ".tbl th,.tbl td{padding:6px 8px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}",
+    ".tbl tr:last-child td{border-bottom:0}",
+    ".tbl th{background:var(--soft);color:var(--brand);font-weight:700}",
+    ".tbl td:first-child{font-weight:600}",
+    ".tbl .na{color:var(--muted);font-style:italic;font-weight:400}",
     ".chips{display:flex;flex-wrap:wrap;gap:6px}",
     ".chip{border:1px solid var(--line);background:#fff;color:var(--brand);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:600}",
     ".chip:hover{background:var(--soft)}",
@@ -132,7 +139,7 @@
         });
         if (isItem) {
           if (!inList) { html += "<ul>"; inList = true; }
-          html += "<li>" + body + "</li>";
+          html += (/ \| /.test(line) ? '<li data-row="1">' : "<li>") + body + "</li>";
         } else {
           if (inList) { html += "</ul>"; inList = false; }
           if (body.trim()) html += "<p>" + body + "</p>";
@@ -141,6 +148,28 @@
       if (inList) html += "</ul>";
       return html;
     }).join("");
+  }
+
+  // A table from the answer: values are quoted from the bank's pages; [n] marks the source.
+  function renderTable(t, msgId, missingRx) {
+    function badge(n) {
+      return n ? ' <a class="cite" href="#' + msgId + "-src-" + n + '" aria-label="Source ' + n + '">' + n + "</a>" : "";
+    }
+    var byCol = t.cite_by === "column";
+    var oneSource = !byCol && t.cites.every(function (n) { return n === t.cites[0]; });  // badge once, in the header
+    var head = "<tr>" + t.columns.map(function (c, i) {
+      var b = byCol ? (i > 0 ? badge(t.cites[i - 1]) : "") : (oneSource && i === 0 ? badge(t.cites[0]) : "");
+      return '<th scope="col">' + esc(c) + b + "</th>";
+    }).join("") + "</tr>";
+    var body = t.rows.map(function (r, ri) {
+      return "<tr>" + r.map(function (v, i) {
+        var cls = missingRx.test(v) ? ' class="na"' : "";
+        if (i === 0) return '<th scope="row"' + cls + ">" + esc(v) + (!byCol && !oneSource ? badge(t.cites[ri]) : "") + "</th>";
+        return "<td" + cls + ">" + esc(v) + "</td>";
+      }).join("") + "</tr>";
+    }).join("");
+    return '<div class="tbl" role="region" tabindex="0" aria-label="' + esc(t.caption || t.columns.slice(1).join(" / ")) +
+      '"><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
   }
 
   function sectionLabel(c) {
@@ -296,8 +325,10 @@
       var chips = document.createElement("div"); chips.className = "chips";
       list.slice(0, 4).forEach(function (q) {
         var c = document.createElement("button");
-        c.type = "button"; c.className = "chip"; c.textContent = q;
-        c.addEventListener("click", function () { self.send(q); });
+        var msg = typeof q === "string" ? q : q.message;
+        c.type = "button"; c.className = "chip"; c.textContent = typeof q === "string" ? q : q.label;
+        if (msg !== c.textContent) c.title = msg;
+        c.addEventListener("click", function () { self.send(msg); });
         chips.appendChild(c);
       });
       wrap.appendChild(chips);
@@ -362,7 +393,7 @@
               if (ev === "meta") meta = val;
               else if (ev === "delta") { acc += val; bubble.innerHTML = renderAnswer(acc, msgId); self.scroll(); }
               else if (ev === "citations") self.renderSources(bubble, val, msgId);
-              else if (ev === "done") self.finish(bubble, meta, val, acc);
+              else if (ev === "done") self.finish(bubble, meta, val, acc, msgId);
             });
             return pump();
           });
@@ -390,7 +421,7 @@
       this.scroll();
     }
 
-    finish(bubble, meta, done, text) {
+    finish(bubble, meta, done, text, msgId) {
       var self = this;
       var tools = document.createElement("div");
       tools.className = "tools";
@@ -413,10 +444,28 @@
         sp.addEventListener("click", function () { self.speak(text, meta.lang); });
         tools.appendChild(sp);
       }
+      if (done && done.table) this.showTable(bubble, done.table, msgId);
       bubble.appendChild(tools);
-      var next = this.pendingChips && this.pendingChips.length ? this.pendingChips : (done && done.suggestions);
+      var options = done && done.clarify && done.clarify.options;
+      var next = options && options.length ? options
+        : this.pendingChips && this.pendingChips.length ? this.pendingChips : (done && done.suggestions);
       this.pendingChips = null;
       this.addChips(next || []);
+    }
+
+    // Swap the text version of the table (bullets) for the real table, placed before the sources.
+    showTable(bubble, table, msgId) {
+      var labels = table.rows.map(function (r) { return String(r[0]).toLowerCase() + ":"; });
+      Array.prototype.forEach.call(bubble.querySelectorAll("li"), function (li) {
+        var txt = li.textContent.toLowerCase();
+        var covered = table.cite_by === "row" ? li.hasAttribute("data-row")
+          : labels.some(function (l) { return txt.indexOf(l) === 0; });
+        if (covered) li.parentNode.removeChild(li);
+      });
+      Array.prototype.forEach.call(bubble.querySelectorAll("ul"), function (ul) { if (!ul.children.length) ul.remove(); });
+      var wrap = document.createElement("div");
+      wrap.innerHTML = renderTable(table, msgId, /not stated|nahi diya|नहीं दिया|not included/i);
+      bubble.insertBefore(wrap.firstChild, bubble.querySelector(".sources"));
     }
 
     speak(text, lang) {

@@ -63,7 +63,7 @@ class Answer:
     citations: list[Citation]
     intent: str
     lang: str
-    outcome: str              # answered | partial | not_found | routed | refused | blocked | greeting
+    outcome: str              # answered | partial | clarify | not_found | routed | refused | blocked | greeting
     confidence: float
     suggestions: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -260,6 +260,10 @@ class AnswerEngine:
         clarify = None
         if intent == Intent.ADVICE and SUITABLE_RX.search(text):
             clarify = clarify_suitable(text, self._product_catalog(), lang)
+            if clarify and clarify.get("asks") == "type":
+                # no product named yet: quoting a random page would be noise, just ask
+                parts = [*warnings, t(Intent.ADVICE, lang)]
+                cites, table, outcome = [], None, "clarify"
             parts.append(clarify["question"] if clarify else t("clarify_advice", lang))
         elif intent == Intent.INFO and not extra and not compared and outcome != "routed":
             clarify = clarify_ambiguous(text, self._product_catalog(), lang)

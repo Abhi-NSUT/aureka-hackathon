@@ -214,13 +214,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         s = svc()
         db = s.db
         last_ok = db.one("SELECT * FROM crawl_runs WHERE status IN ('ok','partial') ORDER BY id DESC LIMIT 1")
+        # A run is "in progress" if it is still marked running and reported progress recently; a row left
+        # behind by a killed process goes quiet and drops out after two minutes.
+        progress = db.one(
+            "SELECT id, mode, phase, processed, discovered, fetched, changed, unchanged, duplicates, blocked, failed, "
+            "started_at, updated_at FROM crawl_runs WHERE status='running' AND updated_at > ? ORDER BY id DESC LIMIT 1",
+            (time.time() - 120,))
         stale_before = time.time() - settings.stale_after_days * 86400
         return {
             "index_version": db.live_version(),
             "pages": db.one("SELECT COUNT(*) n FROM pages WHERE status='ok'")["n"],
             "pages_by_status": db.all("SELECT status, COUNT(*) n FROM pages GROUP BY status"),
             "chunks": (db.one("SELECT n_chunks FROM index_versions WHERE status='live'") or {}).get("n_chunks", 0),
-            "running_crawl": s.pipeline.running,
+            "running_crawl": s.pipeline.running or (progress or {}).get("id"),
+            "crawl_progress": progress,
             "last_successful_run": last_ok,
             "open_conflicts": db.one("SELECT COUNT(*) n FROM conflicts WHERE status='open' AND version_id=?",
                                      (db.live_version() or -1,))["n"],

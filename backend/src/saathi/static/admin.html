@@ -33,6 +33,11 @@
   .st-ok, .st-live { color: var(--ok); font-weight: 700; }
   .st-failed { color: var(--bad); font-weight: 700; }
   .st-partial, .st-running { color: var(--accent); font-weight: 700; }
+  .bar { height: 14px; border-radius: 7px; background: #e5e7eb; overflow: hidden; margin: 8px 0; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .bar.indeterminate > div { width: 30%; animation: slide 1.2s infinite ease-in-out; }
+  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .bar > div { transition: none; } .bar.indeterminate > div { animation: none; width: 100%; opacity: .4; } }
   .muted { color: var(--muted); font-size: 13px; }
   .msg { margin: 0 0 12px; font-size: 14px; }
   .login { max-width: 420px; margin: 80px auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
@@ -58,6 +63,11 @@
     <button class="secondary" id="reload">Reload</button>
   </div>
   <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  <div class="panel" id="progressPanel" hidden>
+    <h2>Crawl in progress <span class="muted" id="progressRun"></span></h2>
+    <div class="bar" role="progressbar" aria-valuemin="0" id="progressBar" aria-label="Crawl progress"><div id="progressFill"></div></div>
+    <p class="muted" id="progressText"></p>
+  </div>
 
   <div class="kpis" id="kpis"></div>
 
@@ -109,8 +119,9 @@
         kpi("chats in 24 h", chats) +
         kpi("feedback 👍 / 👎", (fb.up || 0) + " / " + (fb.down || 0)) +
         kpi("crawl running", s.running_crawl ? "#" + s.running_crawl : "no", !!s.running_crawl);
+      progress(s.crawl_progress);
       $("crawl").disabled = !!s.running_crawl;
-      if (s.running_crawl) setTimeout(load, 3000);
+      if (s.running_crawl) setTimeout(load, 1500);
     }).catch(function (e) { say(e.message); });
 
     api("/admin/v1/runs").then(function (r) {
@@ -141,6 +152,29 @@
         return "<tr><td>v" + v.id + "</td><td>" + when(v.created_at) + '</td><td class="st-' + esc(v.status) + '">' + esc(v.status) + "</td><td>" + v.n_pages + "</td><td>" + v.n_chunks + "</td><td>" + esc(v.note) + "</td></tr>";
       }).join("");
     });
+  }
+
+  var PHASES = { discovering: "Reading sitemaps", downloading: "Downloading and extracting pages", indexing: "Building the new index" };
+  function progress(p) {
+    $("progressPanel").hidden = !p;
+    if (!p) return;
+    var total = p.discovered || 0, done = Math.min(p.processed || 0, total);
+    var pct = total ? Math.round(100 * done / total) : 0;
+    var known = p.phase === "downloading" && total > 0;
+    $("progressBar").classList.toggle("indeterminate", !known);
+    $("progressFill").style.width = known ? pct + "%" : "";
+    if (known) { $("progressBar").setAttribute("aria-valuemax", total); $("progressBar").setAttribute("aria-valuenow", done); }
+    else { $("progressBar").removeAttribute("aria-valuenow"); }
+    $("progressRun").textContent = "#" + p.id + (p.mode === "urls" ? " (selected URLs)" : " (full)");
+    var eta = "";
+    if (known && done > 0 && done < total) {
+      var secs = (p.updated_at - p.started_at) / done * (total - done);
+      eta = " · about " + (secs < 90 ? Math.max(1, Math.round(secs)) + " s" : Math.round(secs / 60) + " min") + " left";
+    }
+    $("progressText").textContent = (PHASES[p.phase] || p.phase || "Starting") +
+      (total ? " · " + done + " / " + total + " pages (" + pct + "%)" : "") + eta +
+      " · changed " + p.changed + ", unchanged " + p.unchanged + ", duplicates " + p.duplicates +
+      ", blocked " + p.blocked + ", failed " + p.failed;
   }
 
   function errors(runId) {

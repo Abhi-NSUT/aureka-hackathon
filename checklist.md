@@ -19,7 +19,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] Handle content updates (ETag / Last-Modified conditional requests, content-hash change detection, removed pages dropped)
 - [x] Re-crawl at least once every 24 hours (built-in nightly scheduler at 02:00 IST)
 - [x] Detect conflicting content (same fact with different values on different pages goes to a conflict queue, and the answer warns)
-- [~] Detect stale or outdated content. *Pages not changed for `stale_after_days` are counted in the admin console; there is no date-in-text check yet.*
+- [x] Detect stale or outdated content. *Pages not changed for `stale_after_days` are counted, and each page's own dates are checked at every index build: expired offers ("valid till 31 March 2024"), old "last updated / as on / w.e.f." dates and past financial years, in English and Hindi. Listed in the admin console with a review button; answers that quote an expired statement name it and warn.*
 - [x] Admin backend: trigger an on-demand refresh (full or specific URLs)
 - [x] Admin backend: crawl status, failures per URL, last successful update
 - [x] Index versioning with rollback; a broken build never replaces the live index
@@ -144,7 +144,7 @@ Also required:
 - [x] Show how pages are discovered, processed, indexed and refreshed (README + admin console)
 - [x] Show how relevant information is selected and how answers are grounded
 - [x] Show how citations are presented (widget source cards)
-- [x] Show handling of conflicting, outdated or duplicated information
+- [x] Show handling of conflicting, outdated or duplicated information (demo home-loan page carries an expired festive offer to show the outdated warning)
 - [x] Show behaviour when information is unavailable or uncertain
 - [ ] Held-out benchmark written by people outside the team (current set was used during development)
 - [ ] Benchmark on real AU Bank content (needs the sitemap unblocked)
@@ -172,7 +172,7 @@ Also required:
 1. Widget: chat history that survives a page refresh, and a copy button on answers (👍/👎 feedback and read-aloud already exist).
 2. ~~Clarifying questions and comparison tables~~ (done)
 3. ~~FD and EMI calculators~~ (done)
-4. Stale-content check: flag pages whose text carries old dates ("valid till 31 March 2024").
+4. ~~Stale-content check~~ (done)
 5. Richer demo corpus so the demo looks like a real bank site.
 6. Larger benchmark (toward ~320 questions), including multi-turn and Hindi/Hinglish.
 7. Sessions in SQLite so several server workers share them.

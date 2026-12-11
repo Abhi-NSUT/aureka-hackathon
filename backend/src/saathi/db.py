@@ -92,6 +92,15 @@ CREATE TABLE IF NOT EXISTS conflicts (
     status      TEXT DEFAULT 'open',
     created_at  REAL
 );
+CREATE TABLE IF NOT EXISTS stale_flags (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    version_id  INTEGER,
+    url         TEXT,
+    kind        TEXT,          -- expired | old | old_fy
+    found_date  TEXT,          -- ISO date stated on the page
+    evidence    TEXT,
+    status      TEXT DEFAULT 'open'  -- open | reviewed
+);
 CREATE TABLE IF NOT EXISTS feedback (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     ts         REAL,

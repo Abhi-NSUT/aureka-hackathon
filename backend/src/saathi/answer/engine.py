@@ -16,6 +16,7 @@ import time
 import uuid
 from collections import deque
 from dataclasses import asdict, dataclass, field
+from datetime import date
 
 from ..config import Settings
 from ..db import DB
@@ -281,6 +282,9 @@ class AnswerEngine:
         if outcome == "partial":
             parts.append(t("partial", lang))
         note = self._conflict_note(body, cites, lang)
+        if note:
+            parts.append(note)
+        note = self._outdated_note(body, cites, lang)
         if note:
             parts.append(note)
 
@@ -574,6 +578,27 @@ class AnswerEngine:
             for v in detail["values"]:
                 if set(v["urls"]) & urls and v["value"].replace("₹", "") in stated:
                     return t("conflict", lang)
+        return ""
+
+    def _outdated_note(self, body: str, cites: list[Citation], lang: str) -> str:
+        """Warn when the answer quotes a statement the index flagged as expired or old (and an admin
+        has not marked it reviewed). Only statements the answer actually uses count."""
+        vid = self.db.live_version()
+        if not vid or not cites:
+            return ""
+        urls = sorted({c.url for c in cites})
+        rows = self.db.all(
+            f"SELECT kind, found_date, evidence FROM stale_flags WHERE version_id=? AND status='open' "
+            f"AND url IN ({','.join('?' * len(urls))}) ORDER BY kind='expired' DESC", (vid, *urls))
+        body_words = set(_doc_tokens(body))
+        for r in rows:
+            ev_words = set(_doc_tokens(r["evidence"]))
+            if ev_words and len(ev_words & body_words) >= 0.6 * len(ev_words):
+                d = date.fromisoformat(r["found_date"])
+                shown = f"{d.day} {d.strftime('%B')} {d.year}"
+                words = r["evidence"].split()
+                what = " ".join(words[:8]) + ("…" if len(words) > 8 else "")
+                return t("expired" if r["kind"] == "expired" else "dated", lang).format(date=shown, what=what)
         return ""
 
     def _suggestions(self, cites: list[Citation], lang: str) -> list[str]:

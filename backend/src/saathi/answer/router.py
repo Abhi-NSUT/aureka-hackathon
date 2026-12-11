@@ -92,6 +92,16 @@ T = {
         "hi": "मैं केवल बैंक के उत्पादों और सेवाओं से जुड़े सवालों में मदद कर सकता हूँ। खाते, जमा, कार्ड, ऋण या शुल्क के बारे में पूछें।",
     },
     "page": {"en": "Page with this information", "hinglish": "Yeh jaankari is page par hai", "hi": "यह जानकारी इस पेज पर है"},
+    "expired": {
+        "en": "Note: \"{what}\" was valid only until {date}, which has passed. Please check the latest page or contact the bank before you rely on it.",
+        "hinglish": "Dhyan dein: \"{what}\" sirf {date} tak valid tha, jo beet chuka hai. Bharosa karne se pehle latest page dekhein ya bank se sampark karein.",
+        "hi": "ध्यान दें: \"{what}\" केवल {date} तक मान्य था, जो बीत चुका है। भरोसा करने से पहले नवीनतम पेज देखें या बैंक से संपर्क करें।",
+    },
+    "dated": {
+        "en": "Note: \"{what}\" is dated {date} on the website and may be out of date. Please check the latest page.",
+        "hinglish": "Dhyan dein: website par \"{what}\" {date} ki jaankari hai aur purani ho sakti hai. Kripya latest page dekhein.",
+        "hi": "ध्यान दें: वेबसाइट पर \"{what}\" {date} की जानकारी है और पुरानी हो सकती है। कृपया नवीनतम पेज देखें।",
+    },
     "conflict": {
         "en": "Note: the website shows different values for this on different pages. Please confirm on the most recent page before you decide.",
         "hinglish": "Dhyan dein: website ke alag-alag pages par iske alag values hain. Faisla lene se pehle latest page par confirm karein.",

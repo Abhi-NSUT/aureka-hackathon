@@ -255,6 +255,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                      (db.live_version() or -1,))["n"],
             "stale_pages": db.one("SELECT COUNT(*) n FROM pages WHERE status='ok' AND last_changed < ?",
                                   (stale_before,))["n"],
+            "outdated_flags": db.one("SELECT COUNT(*) n FROM stale_flags WHERE status='open' AND version_id=?",
+                                     (db.live_version() or -1,))["n"],
             "chats_24h": db.all("SELECT outcome, COUNT(*) n, CAST(AVG(latency_ms) AS INT) avg_ms FROM chat_log "
                                 "WHERE ts > ? GROUP BY outcome", (time.time() - 86400,)),
             "feedback": db.one("SELECT SUM(rating=1) up, SUM(rating=-1) down FROM feedback"),
@@ -285,6 +287,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         rows = db.all("SELECT id, subject, attribute, detail_json, status FROM conflicts WHERE version_id=? ORDER BY id",
                       (db.live_version() or -1,))
         return {"conflicts": [r | {"detail": json.loads(r.pop("detail_json"))} for r in rows]}
+
+    @app.get("/admin/v1/outdated", dependencies=[Depends(admin)])
+    def outdated():
+        """Statements on live pages that look out of date: expired offers, old 'last updated' dates,
+        past financial years."""
+        db = svc().db
+        return {"flags": db.all("SELECT id, url, kind, found_date, evidence, status FROM stale_flags "
+                                "WHERE version_id=? ORDER BY status, CASE kind WHEN 'expired' THEN 0 WHEN 'old' "
+                                "THEN 1 ELSE 2 END, found_date", (db.live_version() or -1,))}
+
+    @app.post("/admin/v1/outdated/{fid}/review", dependencies=[Depends(admin)])
+    def review_outdated(fid: int):
+        svc().db.execute("UPDATE stale_flags SET status='reviewed' WHERE id=?", (fid,))
+        return {"ok": True}
 
     @app.post("/admin/v1/conflicts/{cid}/resolve", dependencies=[Depends(admin)])
     def resolve_conflict(cid: int):

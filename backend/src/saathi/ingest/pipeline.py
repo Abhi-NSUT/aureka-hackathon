@@ -20,6 +20,7 @@ import re
 import time
 from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -29,6 +30,7 @@ from ..index.store import IndexStore
 from .chunker import chunk_sections
 from .extract import Block, ExtractedPage, Section, extract_html, extract_pdf
 from .facts import extract_facts, find_conflicts
+from .freshness import scan_page
 from .fetcher import Fetcher
 from .sitemap import UrlPolicy, normalize_url, parse_sitemap
 
@@ -362,6 +364,8 @@ class CrawlPipeline:
         rows = self.db.all("SELECT url, title, sections_json, text FROM pages WHERE status='ok'")
         chunks = []
         all_facts = []
+        stale = []
+        today = date.today()
         for r in rows:
             secs = [Section(s["heading"], [Block(**b) for b in s["blocks"]]) for s in json.loads(r["sections_json"])]
             page_chunks = chunk_sections(r["url"], r["title"], secs, self.s.chunk_words, self.s.chunk_overlap_words)
@@ -369,6 +373,7 @@ class CrawlPipeline:
                 c.ord = i
             chunks.extend(page_chunks)
             all_facts.extend(extract_facts(r["url"], r["title"], r["text"]))
+            stale.extend(scan_page(r["url"], r["text"], today, self.s.stale_after_days))
         if not chunks:
             return None, "No content to index. Live index unchanged."
         vid = self.store.build(chunks, len(rows), note)
@@ -388,6 +393,13 @@ class CrawlPipeline:
         with self.db.tx() as c:
             c.executemany("INSERT INTO facts (version_id, url, subject, attribute, value) VALUES (?, ?, ?, ?, ?)",
                           [(vid, f.url, f.subject, f.attribute, f.value) for f in all_facts])
+            # a flag an admin already reviewed stays reviewed while the page still says the same thing
+            reviewed = {(r["url"], r["evidence"]) for r in c.execute(
+                "SELECT url, evidence FROM stale_flags WHERE status='reviewed'").fetchall()}
+            c.executemany(
+                "INSERT INTO stale_flags (version_id, url, kind, found_date, evidence, status) VALUES (?, ?, ?, ?, ?, ?)",
+                [(vid, f.url, f.kind, f.when.isoformat(), f.evidence,
+                  "reviewed" if (f.url, f.evidence) in reviewed else "open") for f in stale])
             for conf in find_conflicts(all_facts):
                 c.execute(
                     "INSERT INTO conflicts (version_id, subject, attribute, detail_json, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)",

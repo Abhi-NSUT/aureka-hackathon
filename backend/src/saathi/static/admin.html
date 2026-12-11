@@ -75,6 +75,7 @@
     <div class="panel"><h2>Crawl runs</h2><table id="runs"></table></div>
     <div class="panel"><h2>Errors in selected run</h2><p class="muted" id="errHint">Click a run to see its failed, blocked and excluded URLs.</p><table id="errors"></table></div>
     <div class="panel"><h2>Conflicting facts</h2><table id="conflicts"></table></div>
+    <div class="panel"><h2>Possibly outdated statements</h2><p class="muted">Dates the pages state about themselves: expired offers, old "last updated" dates, past financial years.</p><table id="outdated"></table></div>
     <div class="panel"><h2>Index versions</h2><table id="versions"></table></div>
   </div>
 </main>
@@ -116,6 +117,7 @@
         kpi("last successful run", last ? when(last.finished_at) : "never") +
         kpi("open conflicts", s.open_conflicts, s.open_conflicts > 0) +
         kpi("possibly stale pages", s.stale_pages, s.stale_pages > 0) +
+        kpi("outdated statements", s.outdated_flags, s.outdated_flags > 0) +
         kpi("chats in 24 h", chats) +
         kpi("feedback 👍 / 👎", (fb.up || 0) + " / " + (fb.down || 0)) +
         kpi("crawl running", s.running_crawl ? "#" + s.running_crawl : "no", !!s.running_crawl);
@@ -135,6 +137,18 @@
         tr.addEventListener("click", function () { errors(tr.getAttribute("data-run")); });
       });
     });
+
+    var KIND = { expired: "Expired", old: "Old date", old_fy: "Past financial year" };
+    api("/admin/v1/outdated").then(function (r) {
+      $("outdated").innerHTML = r.flags.length ? "<tr><th>Kind</th><th>Date</th><th>Page and sentence</th><th></th></tr>" + r.flags.map(function (f) {
+        return '<tr><td class="st-' + (f.kind === "expired" ? "failed" : "partial") + '">' + esc(KIND[f.kind] || f.kind) + "</td><td>" + esc(f.found_date) +
+          '</td><td><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.url) + '</a><br><span class="muted">“' + esc(f.evidence) + "”</span></td><td>" +
+          (f.status === "open" ? '<button class="secondary" data-review="' + f.id + '">Mark reviewed</button>' : esc(f.status)) + "</td></tr>";
+      }).join("") : '<tr><td class="muted">No outdated statements found in the live index.</td></tr>';
+      Array.prototype.forEach.call(document.querySelectorAll("[data-review]"), function (b) {
+        b.addEventListener("click", function () { api("/admin/v1/outdated/" + b.getAttribute("data-review") + "/review", { method: "POST" }).then(load); });
+      });
+    }).catch(function (e) { say(e.message); });
 
     api("/admin/v1/conflicts").then(function (r) {
       $("conflicts").innerHTML = r.conflicts.length ? "<tr><th>Fact</th><th>Values found</th><th></th></tr>" + r.conflicts.map(function (c) {

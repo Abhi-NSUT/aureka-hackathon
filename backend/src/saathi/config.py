@@ -84,7 +84,12 @@ class Settings(BaseSettings):
     min_confidence: float = 0.35
 
     # API
-    admin_token: str = "dev-admin-token"
+    admin_token: str = "dev-admin-token"  # the "admin" account
+    # Named admin accounts, name -> token, e.g. SAATHI_ADMIN_USERS='{"asha": "...", "ravi": "..."}'.
+    # With two or more admins, a config change needs approval from an admin other than its author.
+    admin_users: dict[str, str] = {}
+    config_require_approval: bool = True
+    config_canary_percent: int = 10  # share of visitors who see an approved change before it is promoted
     public_keys: list[str] = ["pk_demo_123"]
     allowed_origins: list[str] = ["*"]
     rate_limit_per_min: int = 30

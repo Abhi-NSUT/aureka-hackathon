@@ -83,8 +83,9 @@ def test_admin_status_conflicts_and_rollback(client):
 
 
 def test_config_versions_and_rollback(client):
-    client.put("/admin/v1/config", headers=ADMIN, json={"body": {"brandColor": "#111111"}})
-    client.put("/admin/v1/config", headers=ADMIN, json={"body": {"brandColor": "#222222"}})
+    # one admin only: changes are self-approved (and recorded as such); 100% skips the canary
+    client.put("/admin/v1/config", headers=ADMIN, json={"body": {"brandColor": "#111111"}, "canary_percent": 100})
+    client.put("/admin/v1/config", headers=ADMIN, json={"body": {"brandColor": "#222222"}, "canary_percent": 100})
     assert client.get("/v1/config", headers=KEY).json()["brandColor"] == "#222222"
     client.post("/admin/v1/config/rollback", headers=ADMIN)
     assert client.get("/v1/config", headers=KEY).json()["brandColor"] == "#111111"

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import hashlib
+import hmac
 import json
 import logging
 import time
@@ -23,10 +24,11 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from .answer.engine import AnswerEngine
 from .config import Settings, get_settings
+from .config_flow import ConfigFlow, FlowError
 from .db import DB
 from .index.embeddings import make_embedder
 from .index.store import IndexStore
@@ -73,7 +75,8 @@ class ImportIn(BaseModel):
 
 class ConfigIn(BaseModel):
     body: dict
-    note: str = ""
+    note: str = Field(default="", max_length=300)
+    canary_percent: int | None = Field(default=None, ge=1, le=100)
 
 
 class Services:
@@ -85,6 +88,8 @@ class Services:
         self.engine = AnswerEngine(settings, self.db, self.store, make_llm(settings))
         self.limiter = (SqliteRateLimiter(self.db, settings.rate_limit_per_min) if settings.rate_limit_store == "sqlite"
                         else RateLimiter(settings.rate_limit_per_min))
+        self.admins = ({"admin": settings.admin_token} if settings.admin_token else {}) | settings.admin_users
+        self.config = ConfigFlow(self.db, self.admins, settings.config_require_approval)
         self.started = time.time()
         self.crawl_task: asyncio.Task | None = None
 
@@ -159,9 +164,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(429, f"too many requests, retry in {wait:.0f}s", headers={"Retry-After": str(int(wait) + 1)})
         return client
 
-    def admin(authorization: str | None = Header(default=None)) -> None:
-        if authorization != f"Bearer {settings.admin_token}":
-            raise HTTPException(401, "admin token required")
+    def admin(authorization: str | None = Header(default=None)) -> str:
+        """The signed-in admin's name. Tokens are compared in constant time."""
+        given = (authorization or "").removeprefix("Bearer ").encode()
+        for name, token in svc().admins.items():
+            if token and hmac.compare_digest(given, token.encode()):
+                return name
+        raise HTTPException(401, "admin token required")
+
+    def flow(call):
+        try:
+            return call()
+        except FlowError as e:
+            raise HTTPException(e.status, str(e))
+        except ValidationError as e:
+            raise HTTPException(422, "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()))
 
     # ------------------------------------------------------------------ public API
     @app.get("/healthz")
@@ -351,36 +368,46 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run_id = svc().pipeline.import_dir(p)
         return {"run": svc().db.one("SELECT * FROM crawl_runs WHERE id=?", (run_id,))}
 
-    @app.get("/admin/v1/config", dependencies=[Depends(admin)])
-    def get_config():
-        return {"versions": [r | {"body": json.loads(r.pop("body_json"))}
-                             for r in svc().db.all("SELECT * FROM config_versions ORDER BY id DESC LIMIT 20")]}
+    @app.get("/admin/v1/whoami")
+    def whoami(me: str = Depends(admin)):
+        f = svc().config
+        return {"admin": me, "approval_required": f.require_approval, "admins": len(svc().admins)}
 
-    @app.put("/admin/v1/config", dependencies=[Depends(admin)])
-    def put_config(cfg: ConfigIn):
-        """Store a new config version (branding, greeting, thresholds) as live; the previous one is kept."""
-        db = svc().db
-        with db.tx() as c:
-            c.execute("UPDATE config_versions SET status='previous' WHERE status='live'")
-            cur = c.execute("INSERT INTO config_versions (created_at, author, status, body_json, note) VALUES (?, 'admin', 'live', ?, ?)",
-                            (time.time(), json.dumps(cfg.body), cfg.note))
-        return {"live": cur.lastrowid}
+    @app.get("/admin/v1/config")
+    def get_config(me: str = Depends(admin)):
+        f = svc().config
+        return {"versions": f.versions(), "approval_required": f.require_approval, "you": me}
 
-    @app.post("/admin/v1/config/rollback", dependencies=[Depends(admin)])
-    def rollback_config():
-        db = svc().db
-        prev = db.one("SELECT id FROM config_versions WHERE status='previous' ORDER BY id DESC LIMIT 1")
-        if not prev:
-            raise HTTPException(409, "no previous config version")
-        with db.tx() as c:
-            c.execute("UPDATE config_versions SET status='retired' WHERE status='live'")
-            c.execute("UPDATE config_versions SET status='live' WHERE id=?", (prev["id"],))
-        return {"live": prev["id"]}
+    @app.put("/admin/v1/config")
+    def put_config(cfg: ConfigIn, me: str = Depends(admin)):
+        """Propose a config change. It waits for a second admin's approval, then goes to a share of
+        visitors (canary) before it is promoted to everyone."""
+        pct = cfg.canary_percent or settings.config_canary_percent
+        return flow(lambda: svc().config.propose(me, cfg.body, cfg.note, pct))
+
+    @app.post("/admin/v1/config/{vid}/approve")
+    def approve_config(vid: int, me: str = Depends(admin)):
+        return flow(lambda: svc().config.approve(vid, me))
+
+    @app.post("/admin/v1/config/{vid}/reject")
+    def reject_config(vid: int, me: str = Depends(admin)):
+        return flow(lambda: svc().config.reject(vid, me))
+
+    @app.post("/admin/v1/config/{vid}/promote")
+    def promote_config(vid: int, me: str = Depends(admin)):
+        return flow(lambda: svc().config.promote(vid, me))
+
+    @app.post("/admin/v1/config/rollback")
+    def rollback_config(me: str = Depends(admin)):
+        """Withdraw a running canary; with none running, return live to the previous version."""
+        return flow(lambda: svc().config.rollback(me))
 
     @app.get("/v1/config")
-    def public_config(client: str = Depends(public_client)):
-        """Widget branding and behaviour, from the live config version."""
-        return {"version": API_VERSION} | svc().db.live_config()
+    def public_config(client: str = Depends(public_client),
+                      x_saathi_visitor: str | None = Header(default=None, max_length=64)):
+        """Widget branding: the canary version for its share of visitors, otherwise live."""
+        vid, body = svc().config.for_visitor(x_saathi_visitor)
+        return {"version": API_VERSION, "config_version": vid} | body
 
     # ------------------------------------------------------------------ static
     @app.get("/widget/v1/widget.js")

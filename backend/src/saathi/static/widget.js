@@ -278,7 +278,13 @@
       var self = this;
       // Reopen a conversation that was open before a refresh or page change, without taking focus.
       if (this.launcher && readHistory().length && load(OPEN_KEY) === "1") this.toggle(true, true);
-      this.fetchJSON("/v1/config").then(function (c) { self.applyBranding(c); }).catch(function () {});
+      // A random id kept for this tab (not reset by "New chat"), so a visitor in a config canary keeps
+      // seeing the same variant. Sent as a header, not in the URL.
+      var visitor = load("saathi-visitor") || uid() + uid();
+      store("saathi-visitor", visitor);
+      fetch(this.api + "/v1/config", { headers: Object.assign(this.headers(), { "X-Saathi-Visitor": visitor }) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (c) { self.applyBranding(c); }).catch(function () {});
     }
 
     t(k) { var l = this.uiLang === "auto" ? "en" : this.uiLang; return (STR[l] || STR.en)[k]; }

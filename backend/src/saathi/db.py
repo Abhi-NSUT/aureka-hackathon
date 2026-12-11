@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS config_versions (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at REAL,
     author     TEXT,
-    status     TEXT,           -- draft | live | previous | retired
+    status     TEXT,           -- pending | canary | live | previous | retired | rejected | superseded | rolled_back
     body_json  TEXT,
     note       TEXT
 );
@@ -169,6 +169,11 @@ class DB:
         for col, decl in (("phase", "TEXT"), ("processed", "INTEGER DEFAULT 0"), ("updated_at", "REAL")):
             if col not in have:
                 self._conn.execute(f"ALTER TABLE crawl_runs ADD COLUMN {col} {decl}")
+        have = {r[1] for r in self._conn.execute("PRAGMA table_info(config_versions)")}
+        for col, decl in (("canary_percent", "INTEGER DEFAULT 100"), ("approved_by", "TEXT"), ("approved_at", "REAL"),
+                          ("promoted_by", "TEXT"), ("promoted_at", "REAL"), ("served", "INTEGER DEFAULT 0")):
+            if col not in have:
+                self._conn.execute(f"ALTER TABLE config_versions ADD COLUMN {col} {decl}")
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

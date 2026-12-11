@@ -155,7 +155,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for i in range(0, len(words), 12):  # answer is verified first, then streamed in pieces
                 yield f"event: delta\ndata: {json.dumps(' '.join(words[i:i + 12]) + (' ' if i + 12 < len(words) else ''))}\n\n"
             yield f"event: citations\ndata: {json.dumps(payload['citations'])}\n\n"
-            yield f"event: done\ndata: {json.dumps({'suggestions': ans.suggestions, 'latency_ms': ans.latency_ms})}\n\n"
+            done = {'suggestions': ans.suggestions, 'latency_ms': ans.latency_ms, 'table': ans.table,
+                    'clarify': ans.clarify}
+            yield f"event: done\ndata: {json.dumps(done, ensure_ascii=False)}\n\n"
 
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

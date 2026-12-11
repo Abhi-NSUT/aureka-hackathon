@@ -25,6 +25,8 @@ from ..llm import LLM
 from ..safety.injection import REFUSAL, check_input
 from ..safety.output import verify_answer
 from ..safety.pii import SECRET_WARNING, mask
+from .compare import (Table, Target, catalog, clarify_ambiguous, clarify_suitable, compare_pages, compare_targets,
+                      has_devanagari, page_facts, products_in, rows_to_table, table_as_text)
 from .router import Intent, classify, t
 
 log = logging.getLogger("saathi.answer")
@@ -67,6 +69,8 @@ class Answer:
     warnings: list[str] = field(default_factory=list)
     search_query: str = ""
     latency_ms: int = 0
+    table: dict | None = None      # {"columns", "rows", "cites", "cite_by", "caption"}: values quoted from pages
+    clarify: dict | None = None    # {"question", "options": [{"label", "message"}]}: tappable follow-ups
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -136,6 +140,7 @@ class AnswerEngine:
         self.store = store
         self.llm = llm
         self.sessions = Sessions(settings.session_ttl_s)
+        self._catalog: tuple[int | None, dict[str, set[str]]] = (None, {})
 
     # ------------------------------------------------------------------ public
     def answer(self, session_id: str, message: str, lang: str | None = None) -> Answer:
@@ -208,7 +213,16 @@ class AnswerEngine:
 
         chosen = self._choose(hits)
         extractive = True
-        if self.llm is not None:
+        table: Table | None = None
+        compared = (self._compare(text, idx, lang)
+                    if COMPARE_RX.search(text) and intent in (Intent.INFO, Intent.ADVICE) else None)
+        if compared:
+            table, body, sources = compared
+            cites = [Citation(i + 1, url, title, "", txt[:240]) for i, (url, title, txt) in enumerate(sources)]
+            check = verify_answer(body, {i + 1: txt for i, (_, _, txt) in enumerate(sources)})
+            body = check.text
+            extractive = False
+        elif self.llm is not None:
             try:
                 body, used = self._compose_llm(text, lang, chosen, turns)
                 extractive = False
@@ -219,10 +233,13 @@ class AnswerEngine:
             body, used = self._compose_extractive(q_tokens + hint, text, lang, chosen, idx.idf)
         if extractive and len(body.split("\n")) <= 1:
             body = ""
-        cites = [Citation(i + 1, h.chunk.url, h.chunk.title, h.chunk.section, h.chunk.text[:240]) for i, h in enumerate(used)]
-
-        check = verify_answer(body, {c.n: h.chunk.text for c, h in zip(cites, used)})
-        body = check.text
+        if not compared:
+            cites = [Citation(i + 1, h.chunk.url, h.chunk.title, h.chunk.section, h.chunk.text[:240])
+                     for i, h in enumerate(used)]
+            check = verify_answer(body, {c.n: h.chunk.text for c, h in zip(cites, used)})
+            body = check.text
+            if extractive:
+                table = rows_to_table(body)  # table rows quoted from one page -> a real table
         if not body.strip() or (extractive and body.strip() == t("lead", lang)):
             body, outcome = t("not_found", lang), "not_found"
             cites = self._contact_citations(idx, [])
@@ -240,20 +257,65 @@ class AnswerEngine:
         elif intent == Intent.ADVICE:
             parts.append(t(Intent.ADVICE, lang))
         parts.append(body)
+        clarify = None
         if intent == Intent.ADVICE and SUITABLE_RX.search(text):
-            parts.append(t("clarify_advice", lang))
+            clarify = clarify_suitable(text, self._product_catalog(), lang)
+            parts.append(clarify["question"] if clarify else t("clarify_advice", lang))
+        elif intent == Intent.INFO and not extra and not compared and outcome != "routed":
+            clarify = clarify_ambiguous(text, self._product_catalog(), lang)
+            if clarify:
+                parts.append(clarify["question"])
         if outcome == "partial":
             parts.append(t("partial", lang))
         note = self._conflict_note(body, cites, lang)
         if note:
             parts.append(note)
 
+        if outcome == "not_found":
+            table = None
         ans = Answer(aid, "\n\n".join(p for p in parts if p), cites, intent.value, lang, outcome, round(conf, 3),
-                     self._suggestions(cites, lang), warnings, search_query)
+                     self._suggestions(cites, lang), warnings, search_query,
+                     table=table.to_dict() if table else None, clarify=clarify)
         turns.append(Turn(text, search_query, self._topic_terms(q_tokens), [c.url for c in cites]))
         return done(ans)
 
     # ------------------------------------------------------------------ steps
+    def _product_catalog(self) -> dict[str, set[str]]:
+        """Product types the live index has, with the facts stated for each (cached per version)."""
+        vid = self.db.live_version()
+        if self._catalog[0] != vid:
+            facts = self.db.all("SELECT subject, attribute FROM facts WHERE version_id=?", (vid,))
+            titles = [r["title"] for r in self.db.all("SELECT title FROM pages WHERE status='ok'")]
+            self._catalog = (vid, catalog(facts, titles))
+        return self._catalog[1]
+
+    def _compare(self, question: str, idx, lang: str) -> tuple[Table, str, list[tuple[str, str, str]]] | None:
+        """Products on different pages: look each one up on its own and line up their facts.
+        Returns None (normal answer) when the products share a page or can't all be found."""
+        targets = []
+        for label in compare_targets(question):
+            if self._names_unknown_product(label, idx.vocab):
+                return None
+            hits = idx.search(label, k=4)
+            if self._confidence(hits) < self.s.min_confidence:
+                return None
+            usable = [h for h in hits if lang == "hi" or not has_devanagari(h.chunk.title)]
+            names = products_in(label) or [label.lower()]
+            # the product's own page beats an FAQ that happens to mention it
+            hit = next((h for h in usable if any(n in h.chunk.title.lower() for n in names)), usable[0] if usable else None)
+            if hit is None:
+                return None
+            page = self.db.one("SELECT url, title, text FROM pages WHERE url=? AND status='ok'", (hit.chunk.url,))
+            if not page:
+                return None
+            targets.append(Target(label, page["url"], page["title"], page["text"],
+                                  page_facts(page["url"], page["title"], page["text"])))
+        table = compare_pages(targets, lang)
+        if table is None:
+            return None
+        body = t("lead", lang) + "\n" + table_as_text(table)
+        return table, body, [(tg.url, tg.title, tg.text) for tg in targets]
+
     @staticmethod
     def _join(warnings: list[str], text: str) -> str:
         return "\n\n".join([*warnings, text])

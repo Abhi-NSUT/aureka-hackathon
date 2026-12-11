@@ -74,7 +74,7 @@ def test_admin_requires_token(client):
 
 def test_admin_status_conflicts_and_rollback(client):
     st = client.get("/admin/v1/status", headers=ADMIN).json()
-    assert st["pages"] == 11 and st["open_conflicts"] >= 1 and st["paid_calls_allowed"] is False
+    assert st["pages"] == len(list(DEMO.glob("*.html"))) and st["open_conflicts"] >= 1 and st["paid_calls_allowed"] is False
     conf = client.get("/admin/v1/conflicts", headers=ADMIN).json()["conflicts"]
     assert conf[0]["detail"]["attribute"] == "interest rate"
     assert client.post("/admin/v1/rollback", headers=ADMIN).status_code == 409  # only one version so far

@@ -101,7 +101,8 @@ def test_failed_build_keeps_live_index(pipeline, db, store, monkeypatch):
 
 def test_import_demo_corpus(demo_store, db):
     run = db.one("SELECT * FROM crawl_runs ORDER BY id DESC LIMIT 1")
-    assert run["status"] == "ok" and run["fetched"] == 11
+    n_files = len(list(DEMO.glob("*.html")))
+    assert run["status"] == "ok" and run["fetched"] == n_files
     assert db.one("SELECT COUNT(*) n FROM conflicts")["n"] >= 1
 
 

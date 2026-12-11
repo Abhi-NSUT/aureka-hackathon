@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 PRODUCTS = [
     "senior citizen fixed deposit", "tax saver fixed deposit", "fixed deposit", "recurring deposit",
-    "savings account", "current account", "salary account", "credit card", "debit card", "home loan",
+    "basic savings account", "savings account", "current account", "salary account", "credit card", "debit card", "home loan",
     "car loan", "personal loan", "gold loan", "business loan", "locker",
 ]
 ATTRIBUTES = [

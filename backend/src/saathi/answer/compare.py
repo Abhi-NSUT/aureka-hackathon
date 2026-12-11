@@ -34,7 +34,8 @@ SPLIT_RX = re.compile(r"\s*(?:\bvs\.?\b|\bversus\b|\band\b|\bor\b|\baur\b|\bya\b
 PRODUCT_SYNONYMS = {
     r"\bfds?\b|fixed deposit|सावधि जमा|एफडी": "fixed deposit",
     r"\brds?\b|recurring deposit": "recurring deposit",
-    r"savings?( account)?|bachat|बचत": "savings account",
+    r"basic savings|zero balance|\bbsbda\b|जीरो बैलेंस": "basic savings account",
+    r"(?<!basic )savings?( account)?|bachat|बचत": "savings account",
     r"current account": "current account",
     r"salary account": "salary account",
     r"credit cards?": "credit card",
@@ -191,6 +192,31 @@ class Target:
     facts: dict[str, list[tuple[str, str]]]
 
 
+# How a page may talk about a feature without stating a number for it.
+# Most specific wording first.
+ATTR_WORDS = {
+    "average monthly balance": [r"minimum balance", r"monthly balance", r"zero balance"],
+    "minimum balance": [r"minimum balance", r"zero balance"],
+    "minimum deposit": [r"minimum deposit", r"start with|as little as"],
+    "annual fee": [r"annual fee"],
+    "processing fee": [r"processing fee"],
+    "interest rate": [r"interest rate", r"interest"],
+    "prepayment charges": [r"prepayment|prepay"],
+}
+
+
+def _stated_without_number(text: str, attr: str) -> str | None:
+    """A short sentence where the page talks about this feature ('There is no minimum balance
+    requirement'), quoted as-is, for a cell that has no numeric value."""
+    sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n", text) if x.strip()]
+    for pattern in ATTR_WORDS.get(attr, [re.escape(attr)]):
+        rx = re.compile(pattern, re.I)
+        for sentence in sentences:
+            if rx.search(sentence) and len(sentence.split()) <= 25:
+                return sentence
+    return None
+
+
 def compare_pages(targets: list[Target], lang: str) -> Table | None:
     """Side-by-side table of the facts each product's own page states. Needs at least one fact
     that every product has, otherwise there is nothing meaningful to compare."""
@@ -203,8 +229,12 @@ def compare_pages(targets: list[Target], lang: str) -> Table | None:
     attrs = shared + [a for a in attrs if a not in shared]
     missing = {"en": "Not stated on the website", "hinglish": "Website par nahi diya", "hi": "वेबसाइट पर नहीं दिया"}[lang]
     feature = {"en": "Feature", "hinglish": "Feature", "hi": "विशेषता"}[lang]
-    rows = [[a[0].upper() + a[1:]] + [_cell(t.facts[a], lang) if a in t.facts else missing for t in targets]
-            for a in attrs[:6]]
+    def cell(t: Target, a: str) -> str:
+        if a in t.facts:
+            return _cell(t.facts[a], lang)
+        return _stated_without_number(t.text, a) or missing
+
+    rows = [[a[0].upper() + a[1:]] + [cell(t, a) for t in targets] for a in attrs[:6]]
     return Table([feature] + [t.title for t in targets], rows, list(range(1, len(targets) + 1)), "column")
 
 

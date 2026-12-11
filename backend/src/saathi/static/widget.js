@@ -42,6 +42,19 @@
           error: "क्षमा करें, कुछ गड़बड़ हुई। फिर से प्रयास करें।", disclaimer: "जवाब बैंक की वेबसाइट से हैं। यह सामान्य जानकारी है, वित्तीय सलाह नहीं।" }
   };
 
+  // Calculator card labels, in the answer's language.
+  var CALC_STR = {
+    en: { emi: "EMI calculator", fd: "FD calculator", loanAmount: "Loan amount (₹)", depositAmount: "Deposit amount (₹)",
+          rate: "Interest rate (% a year)", tenure: "Tenure", years: "years", months: "months", calc: "Calculate",
+          useRate: "Use {rate}% from the website", missing: "Please fill in all three fields.", failed: "Please check the numbers and try again." },
+    hinglish: { emi: "EMI calculator", fd: "FD calculator", loanAmount: "Loan amount (₹)", depositAmount: "Deposit amount (₹)",
+          rate: "Byaj dar (% saalana)", tenure: "Avadhi", years: "saal", months: "mahine", calc: "Calculate karein",
+          useRate: "Website ki {rate}% use karein", missing: "Kripya teeno fields bhariye.", failed: "Kripya numbers check karke dobara koshish karein." },
+    hi: { emi: "EMI कैलकुलेटर", fd: "FD कैलकुलेटर", loanAmount: "लोन राशि (₹)", depositAmount: "जमा राशि (₹)",
+          rate: "ब्याज दर (% सालाना)", tenure: "अवधि", years: "साल", months: "महीने", calc: "गणना करें",
+          useRate: "वेबसाइट की {rate}% दर इस्तेमाल करें", missing: "कृपया तीनों जानकारी भरें।", failed: "कृपया आंकड़े जाँचकर फिर से प्रयास करें।" }
+  };
+
   var CSS = [
     ":host{all:initial;--brand:#5B2A86;--accent:#E8650F;--ink:#1F1530;--muted:#6B6478;--bg:#fff;--soft:#F4F0FA;--line:#E4DAF0;",
     "font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans','Noto Sans Devanagari',sans-serif;font-size:15px;line-height:1.45;color:var(--ink)}",
@@ -82,6 +95,14 @@
     ".tbl th{background:var(--soft);color:var(--brand);font-weight:700}",
     ".tbl td:first-child{font-weight:600}",
     ".tbl .na{color:var(--muted);font-style:italic;font-weight:400}",
+    ".calc{display:block;margin:8px 0 4px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff}",
+    ".calc h3{margin:0 0 8px;font-size:14px;color:var(--brand)}",
+    ".calc label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:6px 0 2px}",
+    ".calc input,.calc select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:var(--ink);background:#fff}",
+    ".calc input{width:100%}.calc .row{display:flex;gap:6px}.calc .row input{flex:1}",
+    ".calc .go{margin-top:10px;background:var(--brand);color:#fff;border:0;border-radius:8px;padding:7px 14px;font-weight:700}",
+    ".calc .hint{margin-top:4px;border:1px dashed var(--brand);background:var(--soft);color:var(--brand);border-radius:8px;padding:3px 8px;font-size:12px}",
+    ".calc .out{margin-top:8px}.calc .out:empty{display:none}",
     ".chips{display:flex;flex-wrap:wrap;gap:6px}",
     ".chip{border:1px solid var(--line);background:#fff;color:var(--brand);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:600}",
     ".chip:hover{background:var(--soft)}",
@@ -445,6 +466,7 @@
         tools.appendChild(sp);
       }
       if (done && done.table) this.showTable(bubble, done.table, msgId);
+      if (done && done.calculator) this.showCalculator(bubble, done.calculator, meta.lang, msgId);
       bubble.appendChild(tools);
       var options = done && done.clarify && done.clarify.options;
       var next = options && options.length ? options
@@ -466,6 +488,52 @@
       var wrap = document.createElement("div");
       wrap.innerHTML = renderTable(table, msgId, /not stated|nahi diya|नहीं दिया|not included/i);
       bubble.insertBefore(wrap.firstChild, bubble.querySelector(".sources"));
+    }
+
+    // Calculator card: the customer types every number, including the rate. A rate stated on the
+    // website is offered as a button (with its source); it is never filled in automatically.
+    showCalculator(bubble, card, lang, msgId) {
+      var self = this, S = CALC_STR[lang] || CALC_STR.en, id = msgId + "-calc";
+      var years = card.months && card.months % 12 === 0;
+      var box = document.createElement("form");
+      box.className = "calc"; box.noValidate = true;
+      box.innerHTML =
+        "<h3>" + esc(S[card.type]) + "</h3>" +
+        '<label for="' + id + '-a">' + esc(card.type === "emi" ? S.loanAmount : S.depositAmount) + "</label>" +
+        '<input id="' + id + '-a" name="amount" type="number" inputmode="decimal" min="100" step="any" required>' +
+        '<label for="' + id + '-r">' + esc(S.rate) + "</label>" +
+        '<input id="' + id + '-r" name="rate" type="number" inputmode="decimal" min="0.01" max="36" step="any" required>' +
+        (card.rate_hint ? '<button type="button" class="hint">' + esc(S.useRate.replace("{rate}", card.rate_hint.rate)) +
+          ' <a class="cite" href="#' + msgId + "-src-" + card.rate_hint.source + '">' + card.rate_hint.source + "</a></button>" : "") +
+        '<label for="' + id + '-t">' + esc(S.tenure) + '</label><div class="row">' +
+        '<input id="' + id + '-t" name="tenure" type="number" inputmode="decimal" min="1" step="any" required>' +
+        '<select name="unit" aria-label="' + esc(S.tenure) + '"><option value="12">' + esc(S.years) + '</option><option value="1">' +
+        esc(S.months) + "</option></select></div>" +
+        '<button type="submit" class="go">' + esc(S.calc) + '</button><div class="out" aria-live="polite"></div>';
+      var f = box.elements;
+      if (card.amount) f.amount.value = card.amount;
+      if (card.rate) f.rate.value = card.rate;
+      if (card.months) { f.tenure.value = years ? card.months / 12 : card.months; f.unit.value = years ? "12" : "1"; }
+      else f.unit.value = card.type === "fd" ? "1" : "12";
+      var hint = box.querySelector(".hint");
+      if (hint) hint.addEventListener("click", function (e) {
+        if (e.target.closest(".cite")) return;
+        f.rate.value = card.rate_hint.rate; f.rate.focus();
+      });
+      var out = box.querySelector(".out");
+      box.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var amount = parseFloat(f.amount.value), rate = parseFloat(f.rate.value), tenure = parseFloat(f.tenure.value);
+        if (!(amount > 0 && rate > 0 && tenure > 0)) { out.textContent = S.missing; return; }
+        var months = Math.round(tenure * parseInt(f.unit.value, 10));
+        fetch(self.api + "/v1/calc", { method: "POST", headers: self.headers(),
+          body: JSON.stringify({ type: card.type, amount: amount, rate: rate, months: months, lang: lang || "en" }) })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function (j) { out.innerHTML = renderAnswer(j.text, msgId) + '<p class="note">' + esc(j.note) + "</p>"; self.scroll(); })
+          .catch(function () { out.textContent = S.failed; });
+      });
+      bubble.insertBefore(box, bubble.querySelector(".sources"));
+      if (!card.result) setTimeout(function () { (card.amount ? (card.rate ? f.tenure : f.rate) : f.amount).focus(); }, 0);
     }
 
     speak(text, lang) {

@@ -69,6 +69,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] Guided journeys (open an account, find charges, compare products, get help)
 - [x] Follow-up support (suggestion chips after answers)
 - [x] Comparison tables: products on different pages are compared side by side from each page's own facts; tables on one page render as real tables (values quoted, never generated)
+- [x] EMI and FD maturity calculators: answered from the numbers in the question (English, Hindi, Hinglish) or through a calculator card; the rate always comes from the customer, and a single rate stated on the website is offered as a cited hint
 - [x] Clarifying questions with tappable options for vague questions ("which account suits me?", "interest rate kya hai?"), built from the products the site has
 - [x] Source links shown as cards
 - [x] Mobile-responsive (full screen on phones)
@@ -170,7 +171,7 @@ Also required:
 **Product (can do now, free)**
 1. Widget: chat history that survives a page refresh, and a copy button on answers (👍/👎 feedback and read-aloud already exist).
 2. ~~Clarifying questions and comparison tables~~ (done)
-3. FD and EMI calculators where the customer enters the rate (no invented numbers).
+3. ~~FD and EMI calculators~~ (done)
 4. Stale-content check: flag pages whose text carries old dates ("valid till 31 March 2024").
 5. Richer demo corpus so the demo looks like a real bank site.
 6. Larger benchmark (toward ~320 questions), including multi-turn and Hindi/Hinglish.

@@ -29,3 +29,6 @@ plan.md
 *.pptx
 UC1_*.pdf
 node_modules/
+
+# Screenshots from the organisers chat (contain other people's names)
+proof_of_scripts.png

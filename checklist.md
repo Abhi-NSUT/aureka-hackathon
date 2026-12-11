@@ -88,7 +88,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 ## Task 6: Production cloud architecture and operations (Good to have)
 
 - [ ] Deploy on a secure, scalable cloud (AWS): **not deployed** (no sandbox yet, and no spending without approval)
-- [~] Horizontal scaling and load balancing. *`--workers` option; the answer path is mostly stateless, but sessions are still in memory.*
+- [~] Horizontal scaling and load balancing. *`--workers` option; conversation memory is shared through SQLite, so any worker can answer a follow-up (4 workers, 120 concurrent conversations: 120/120 kept context vs 102/120 with per-process memory). Still single-machine: the rate limiter counts per process (limit × workers), and several machines would need a shared store such as DynamoDB or Redis.*
 - [x] Many users at once (load test: no errors at 200 concurrent users on one laptop)
 - [ ] Queue or publish/subscribe processing (SQS / EventBridge): designed only
 - [ ] Caching (semantic answer cache): designed only
@@ -176,7 +176,7 @@ Also required:
 4. ~~Stale-content check~~ (done)
 5. ~~Richer demo corpus~~ (done: 17 pages)
 6. Larger benchmark: 179 of ~320 questions done; the rest best written by people outside the team (held-out).
-7. Sessions in SQLite so several server workers share them.
+7. ~~Sessions in SQLite so several server workers share them~~ (done)
 8. Approval step (second admin) and canary release for config changes.
 9. ~~Accessibility pass, minify, measure page impact~~ (done; real screen-reader testing still open)
 

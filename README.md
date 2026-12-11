@@ -88,6 +88,8 @@ Six layers, each assuming the one before it can fail:
 4. **Prompt isolation:** retrieved page text is passed as data inside `<source>` tags; the model is told never to follow it.
 5. **Output checks:** every number in an answer must appear in the page it cites, or that sentence is dropped; claims of having performed an action are removed; PII is re-scanned.
 6. **Audit:** chat logs store only a hashed session id, language, intent, outcome, confidence and latency, never the message text.
+   Follow-up questions need short-term memory: the last 6 questions of a conversation (after masking) are kept
+   under a hashed session id for 30 minutes (`session_ttl_s`) and then deleted.
 
 The assistant gives general information, not personal financial advice (advice questions get a notice
 and a pointer to an advisor), and it never performs or claims to perform transactions.
@@ -154,7 +156,8 @@ Not deployed. This is the intended shape, and the code is structured for it:
 - CloudWatch dashboards and alarms, X-Ray tracing.
 - Separate dev, test and prod accounts; Secrets Manager + KMS; data in ap-south-1.
 
-The prototype's SQLite store and in-process session memory are single-node stand-ins for those services.
+The prototype's SQLite store (index, config, and the conversation memory shared by all server processes) is a
+single-node stand-in for those services.
 
 ## Project layout
 

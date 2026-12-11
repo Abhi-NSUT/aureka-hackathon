@@ -131,6 +131,15 @@ CREATE TABLE IF NOT EXISTS config_versions (
     body_json  TEXT,
     note       TEXT
 );
+
+-- Conversation memory for follow-up questions, shared by all server processes.
+-- sid is a hash of the widget's session id; turns hold already-masked questions. Expired rows are purged.
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    sid         TEXT PRIMARY KEY,
+    turns       TEXT NOT NULL,
+    updated_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_sessions_updated ON chat_sessions(updated_at);
 """
 
 
@@ -142,6 +151,7 @@ class DB:
         self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA busy_timeout=5000")  # several server processes share this file
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(SCHEMA)
         self._migrate()

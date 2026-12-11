@@ -89,6 +89,9 @@ class Settings(BaseSettings):
     allowed_origins: list[str] = ["*"]
     rate_limit_per_min: int = 30
     session_ttl_s: int = 1800
+    # Where follow-up context is kept. "sqlite" lets several server processes share conversations;
+    # "memory" is per process (fine for one worker).
+    session_store: Literal["sqlite", "memory"] = "sqlite"
 
     @property
     def db_path(self) -> Path:

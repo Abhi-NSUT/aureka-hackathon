@@ -94,12 +94,27 @@ class Turn:
     calc: calc.CalcRequest | None = None  # last calculation, so "and for 15 years?" can update it
 
 
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Turn":
+        c = d.get("calc")
+        return cls(d["question"], d["search_query"], list(d["topic_terms"]), list(d["urls"]),
+                   calc.CalcRequest(**c) if c else None)
+
+
 class Sessions:
+    """Per-process conversation memory: lost on restart, not shared between workers."""
+
     def __init__(self, ttl_s: int, max_turns: int = 6):
         self.ttl = ttl_s
         self.max_turns = max_turns
         self._data: dict[str, tuple[float, deque]] = {}
         self._lock = threading.Lock()
+
+    def save(self, sid: str, turns: deque) -> None:
+        pass  # get() hands out the stored deque itself
 
     def get(self, sid: str) -> deque:
         now = time.time()
@@ -112,6 +127,43 @@ class Sessions:
 
     def __len__(self) -> int:
         return len(self._data)
+
+
+class SqliteSessions:
+    """Conversation memory in the shared SQLite database, so any server process can answer the
+    next question of a conversation. Session ids are stored hashed; rows expire after the TTL."""
+
+    def __init__(self, db: DB, ttl_s: int, max_turns: int = 6):
+        self.db, self.ttl, self.max_turns = db, ttl_s, max_turns
+        self._last_purge = 0.0
+
+    @staticmethod
+    def _key(sid: str) -> str:
+        return hashlib.sha256(("saathi-session:" + sid).encode()).hexdigest()
+
+    def get(self, sid: str) -> deque:
+        now = time.time()
+        if now - self._last_purge > 60:
+            self._last_purge = now
+            self.db.execute("DELETE FROM chat_sessions WHERE updated_at < ?", (now - self.ttl,))
+        row = self.db.one("SELECT turns, updated_at FROM chat_sessions WHERE sid=?", (self._key(sid),))
+        turns: deque = deque(maxlen=self.max_turns)
+        if row and now - row["updated_at"] <= self.ttl:
+            try:
+                turns.extend(Turn.from_dict(d) for d in json.loads(row["turns"]))
+            except (ValueError, KeyError, TypeError):
+                log.warning("unreadable session row; starting the conversation afresh")
+        return turns
+
+    def save(self, sid: str, turns: deque) -> None:
+        self.db.execute(
+            "INSERT INTO chat_sessions(sid, turns, updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(sid) DO UPDATE SET turns=excluded.turns, updated_at=excluded.updated_at",
+            (self._key(sid), json.dumps([t.to_dict() for t in turns], ensure_ascii=False), time.time()))
+
+    def __len__(self) -> int:
+        row = self.db.one("SELECT COUNT(*) AS n FROM chat_sessions WHERE updated_at >= ?", (time.time() - self.ttl,))
+        return row["n"] if row else 0
 
 
 def _units(text: str, section: str = "", title: str = "") -> list[tuple[str, str]]:
@@ -153,7 +205,8 @@ class AnswerEngine:
         self.db = db
         self.store = store
         self.llm = llm
-        self.sessions = Sessions(settings.session_ttl_s)
+        self.sessions = (SqliteSessions(db, settings.session_ttl_s) if settings.session_store == "sqlite"
+                         else Sessions(settings.session_ttl_s))
         self._catalog: tuple[int | None, dict[str, set[str]]] = (None, {})
 
     # ------------------------------------------------------------------ public
@@ -165,7 +218,11 @@ class AnswerEngine:
         lang = lang if lang in ("en", "hi", "hinglish") else detect_language(text)
         warnings = [SECRET_WARNING[lang]] if pii.has_secret else []
 
+        state: dict = {}  # the conversation, once loaded, is saved back when the answer is ready
+
         def done(ans: Answer) -> Answer:
+            if "turns" in state:
+                self.sessions.save(session_id, state["turns"])
             ans.latency_ms = int((time.perf_counter() - t0) * 1000)
             self.db.log_chat(session=hashlib.sha256(session_id.encode()).hexdigest()[:16], lang=ans.lang,
                              intent=ans.intent, outcome=ans.outcome, confidence=ans.confidence,
@@ -177,7 +234,7 @@ class AnswerEngine:
             return done(Answer(aid, REFUSAL[lang], [], "attack", lang, "blocked", 0.0, self._default_suggestions(lang), warnings))
 
         if not pii.has_secret:
-            turns = self.sessions.get(session_id)
+            turns = state["turns"] = self.sessions.get(session_id)
             req = self._calc_request(text, turns)
             if req is not None:
                 return done(self._calculator(aid, req, text, lang, warnings, turns))
@@ -189,7 +246,7 @@ class AnswerEngine:
             return done(Answer(aid, t(Intent.GREETING, lang), [], intent.value, lang, "greeting", 1.0,
                                self._default_suggestions(lang), warnings))
 
-        turns = self.sessions.get(session_id)
+        turns = state["turns"] = state["turns"] if "turns" in state else self.sessions.get(session_id)
         search_query, extra = self._rewrite(text, turns)
         idx = self.store.live()
         if idx is None:

@@ -333,7 +333,29 @@ class CrawlPipeline:
         run_id = self._new_run("import", "import")
         stats = dict(discovered=0, fetched=0, changed=0, unchanged=0, duplicates=0, removed=0, blocked=0, failed=0)
         files = sorted([p for p in path.rglob("*") if p.suffix.lower() in (".html", ".htm", ".pdf")])
-        stats["discovered"] = len(files)
+        # Batch files from a browser session: one JSON object per line, {"path", "title", "html"}.
+        bundled: list[tuple[str, bytes, str]] = []
+        for jf in sorted(path.rglob("*.jsonl")):
+            for line in jf.read_text(encoding="utf-8").splitlines():
+                try:
+                    rec = json.loads(line)
+                    bundled.append((f"{jf.name}:{rec['path']}", rec["html"].encode(), base_url.rstrip("/") + rec["path"]))
+                except (ValueError, KeyError, TypeError):
+                    continue
+        stats["discovered"] = len(files) + len(bundled)
+        for name, raw, page_url in bundled:
+            try:
+                page = extract_html(raw)
+                url = normalize_url(page.canonical or page_url)
+                if not page.sections:
+                    self._err(run_id, name, "skipped", "empty page")
+                    continue
+                stats["fetched"] += 1
+                outcome = self._upsert_page(url, page, "import")
+                stats[{"changed": "changed", "unchanged": "unchanged", "duplicate": "duplicates"}[outcome]] += 1
+            except Exception as e:
+                stats["failed"] += 1
+                self._err(run_id, name, "extract_error", repr(e))
         for f in files:
             try:
                 raw = f.read_bytes()

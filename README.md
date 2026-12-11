@@ -180,6 +180,18 @@ backend/
 widget/              npm wrapper for the <saathi-chat> web component
 ```
 
+### Using the real bank pages
+
+The organisers allowed fetching pages that Cloudflare blocks, manually or with scripts. Save pages
+(browser "Save page as", PDFs, or batch `.jsonl` files of `{"path", "title", "html"}` from a browser
+session) into `backend/au_pages/`, which is kept out of git, then build a separate index:
+
+```bash
+cd backend
+SAATHI_DATA_DIR=data-au uv run saathi import au_pages
+SAATHI_DATA_DIR=data-au uv run saathi serve --port 8011
+```
+
 ### Run with Docker
 
 ```bash

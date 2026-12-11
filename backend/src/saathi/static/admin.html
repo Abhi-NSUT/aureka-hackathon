@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AU Saathi Admin</title>
 <style>
-  :root { --brand: #5B2A86; --deep: #2A0F4C; --accent: #E8650F; --soft: #F4F0FA; --line: #E4DAF0; --ink: #1F1530; --muted: #6B6478; --ok: #0E8C7B; --bad: #B3261E; }
+  :root { --brand: #5B2A86; --deep: #2A0F4C; --accent: #C2410C; --soft: #F4F0FA; --line: #E4DAF0; --ink: #1F1530; --muted: #6B6478; --ok: #0B7A6B; --bad: #B3261E; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #FAF8FD; }
   header { background: var(--deep); color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
@@ -42,10 +42,16 @@
   .msg { margin: 0 0 12px; font-size: 14px; }
   .login { max-width: 420px; margin: 80px auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
   code { font-size: 12px; }
+  .cfg { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; margin-bottom: 12px; }
+  .cfg label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .cfg input, .cfg textarea { font: inherit; color: var(--ink); padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+  .cfg .wide { grid-column: 1 / -1; }
+  .st-pending, .st-canary { color: var(--accent); font-weight: 700; }
+  .st-rejected, .st-rolled_back { color: var(--bad); font-weight: 700; }
 </style>
 </head>
 <body>
-<header><h1>AU Saathi · Content admin</h1><span class="pill" id="mode"></span><span class="pill" id="ver"></span></header>
+<header><h1>AU Saathi · Content admin</h1><span class="pill" id="who"></span><span class="pill" id="mode"></span><span class="pill" id="ver"></span></header>
 
 <div class="login" id="login" hidden>
   <h2>Sign in</h2>
@@ -78,6 +84,22 @@
     <div class="panel"><h2>Possibly outdated statements</h2><p class="muted">Dates the pages state about themselves: expired offers, old "last updated" dates, past financial years.</p><table id="outdated"></table></div>
     <div class="panel"><h2>Index versions</h2><table id="versions"></table></div>
   </div>
+  <div class="panel" style="margin-top:16px">
+    <h2>Widget settings</h2>
+    <p class="muted" id="cfgRule"></p>
+    <form id="cfgForm">
+      <div class="cfg">
+        <label>Title<input id="cfgTitle" maxlength="40" placeholder="AU Saathi"></label>
+        <label>Brand colour<input id="cfgBrand" placeholder="#5B2A86" pattern="#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"></label>
+        <label>Accent colour<input id="cfgAccent" placeholder="#C2410C" pattern="#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"></label>
+        <label>Show first to (% of visitors)<input id="cfgPct" type="number" min="1" max="100" value="10"></label>
+        <label class="wide">Greeting<textarea id="cfgGreeting" rows="2" maxlength="400"></textarea></label>
+        <label class="wide">Reason for the change<input id="cfgNote" maxlength="300" placeholder="e.g. Diwali greeting"></label>
+      </div>
+      <button>Propose change</button>
+    </form>
+    <table id="cfgVersions" style="margin-top:14px"></table>
+  </div>
 </main>
 
 <script>
@@ -105,7 +127,59 @@
     return '<div class="kpi' + (warn ? " warn" : "") + '"><b>' + esc(value) + "</b><span>" + esc(label) + "</span></div>";
   }
 
+  var STATUS = { pending: "Waiting for approval", canary: "Rolling out", live: "Live", previous: "Previous",
+                 retired: "Retired", rejected: "Rejected", superseded: "Replaced", rolled_back: "Rolled back" };
+  function loadConfig() {
+    api("/admin/v1/config").then(function (r) {
+      $("who").textContent = "Signed in as " + r.you;
+      $("cfgRule").textContent = r.approval_required
+        ? "A change needs approval from a different admin. It then goes to the chosen share of visitors before you promote it to everyone."
+        : "Only one admin is configured, so changes are approved by their author (recorded as such). Add a second admin with SAATHI_ADMIN_USERS to require approval.";
+      var live = r.versions.filter(function (v) { return v.status === "live"; })[0];
+      if (live && !$("cfgForm").dataset.filled) {
+        $("cfgTitle").value = live.body.title || ""; $("cfgBrand").value = live.body.brandColor || "";
+        $("cfgAccent").value = live.body.accentColor || ""; $("cfgGreeting").value = live.body.greeting || "";
+        $("cfgForm").dataset.filled = "1";
+      }
+      $("cfgVersions").innerHTML = r.versions.length ? "<tr><th>#</th><th>Status</th><th>Change</th><th>Proposed</th><th>Approved</th><th>Rollout</th><th></th></tr>" +
+        r.versions.map(function (v) {
+          var change = Object.keys(v.body).map(function (k) { return "<b>" + esc(k) + "</b>: " + esc(v.body[k]); }).join("<br>") || '<span class="muted">defaults</span>';
+          var acts = "";
+          if (v.status === "pending") acts = (r.approval_required && v.author === r.you)
+            ? '<span class="muted">Needs another admin</span>'
+            : '<button data-cfg="approve" data-id="' + v.id + '">Approve</button> <button class="secondary" data-cfg="reject" data-id="' + v.id + '">Reject</button>';
+          if (v.status === "canary") acts = '<button data-cfg="promote" data-id="' + v.id + '">Promote to everyone</button> <button class="warn" data-cfg="rollback" data-id="' + v.id + '">Roll back</button>';
+          return "<tr><td>" + v.id + '</td><td class="st-' + esc(v.status) + '">' + esc(STATUS[v.status] || v.status) + "</td><td>" + change +
+            (v.note ? '<br><span class="muted">' + esc(v.note) + "</span>" : "") + "</td><td>" + esc(v.author) + '<br><span class="muted">' + when(v.created_at) +
+            "</td><td>" + esc(v.approved_by || "-") + (v.approved_at ? '<br><span class="muted">' + when(v.approved_at) + "</span>" : "") +
+            "</td><td>" + (v.status === "canary" ? esc(v.canary_percent) + "% · seen " + esc(v.served || 0) + " times" : v.status === "live" ? "100%" : "-") +
+            "</td><td>" + acts + "</td></tr>";
+        }).join("") : '<tr><td class="muted">No settings saved yet; the widget uses its defaults.</td></tr>';
+      Array.prototype.forEach.call(document.querySelectorAll("[data-cfg]"), function (b) {
+        b.addEventListener("click", function () {
+          var act = b.getAttribute("data-cfg"), id = b.getAttribute("data-id");
+          var path = act === "rollback" ? "/admin/v1/config/rollback" : "/admin/v1/config/" + id + "/" + act;
+          api(path, { method: "POST" }).then(function () {
+            say({ approve: "Approved.", reject: "Rejected.", promote: "Now live for everyone.", rollback: "Rolled back." }[act]); loadConfig();
+          }).catch(function (e) { say(e.message); });
+        });
+      });
+    }).catch(function (e) { say(e.message); });
+  }
+
+  $("cfgForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var body = {};
+    [["title", "cfgTitle"], ["brandColor", "cfgBrand"], ["accentColor", "cfgAccent"], ["greeting", "cfgGreeting"]].forEach(function (f) {
+      var v = $(f[1]).value.trim(); if (v) body[f[0]] = v;
+    });
+    api("/admin/v1/config", { method: "PUT", body: JSON.stringify({ body: body, note: $("cfgNote").value.trim(), canary_percent: +$("cfgPct").value || 10 }) })
+      .then(function (v) { say("Change #" + v.id + ": " + (STATUS[v.status] || v.status) + "."); $("cfgNote").value = ""; loadConfig(); })
+      .catch(function (e) { say(e.message); });
+  });
+
   function load() {
+    loadConfig();
     api("/admin/v1/status").then(function (s) {
       $("mode").textContent = "LLM: " + s.llm_provider + (s.paid_calls_allowed ? " (paid on)" : " (free)");
       $("ver").textContent = "Index v" + (s.index_version || "-");

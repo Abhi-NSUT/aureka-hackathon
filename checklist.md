@@ -88,7 +88,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 ## Task 6: Production cloud architecture and operations (Good to have)
 
 - [ ] Deploy on a secure, scalable cloud (AWS): **not deployed** (no sandbox yet, and no spending without approval)
-- [~] Horizontal scaling and load balancing. *`--workers` option; conversation memory is shared through SQLite, so any worker can answer a follow-up (4 workers, 120 concurrent conversations: 120/120 kept context vs 102/120 with per-process memory). Still single-machine: the rate limiter counts per process (limit × workers), and several machines would need a shared store such as DynamoDB or Redis.*
+- [~] Horizontal scaling and load balancing. *`--workers` option; conversation memory is shared through SQLite, so any worker can answer a follow-up (4 workers, 120 concurrent conversations: 120/120 kept context vs 102/120 with per-process memory). The rate limit is shared the same way (4 workers, 60 quick requests from one client: 12 allowed vs 22 when counted per process), at about 5-10% throughput cost. Still single-machine: several machines would need a shared store such as DynamoDB or Redis.*
 - [x] Many users at once (load test: no errors at 200 concurrent users on one laptop)
 - [ ] Queue or publish/subscribe processing (SQS / EventBridge): designed only
 - [ ] Caching (semantic answer cache): designed only

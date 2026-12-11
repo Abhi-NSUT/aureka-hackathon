@@ -118,7 +118,16 @@ CREATE TABLE IF NOT EXISTS chat_log (
     confidence  REAL,
     latency_ms  INTEGER,
     n_citations INTEGER,
-    answer_id   TEXT           -- joins feedback.message_id; no message text is stored
+    answer_id   TEXT,          -- joins feedback.message_id; no message text is stored
+    cached      INTEGER DEFAULT 0
+);
+-- Answers to first-turn questions, keyed by a hash of (index version, language, masked wording).
+CREATE TABLE IF NOT EXISTS answer_cache (
+    key         TEXT PRIMARY KEY,
+    version_id  INTEGER,
+    body        TEXT,
+    created_at  REAL,
+    hits        INTEGER DEFAULT 0
 );
 -- Questions the website could not answer, kept only as masked search keywords (no message text),
 -- so admins can see which content is missing. Purged after gap_retention_days.
@@ -194,8 +203,10 @@ class DB:
         for col, decl in (("phase", "TEXT"), ("processed", "INTEGER DEFAULT 0"), ("updated_at", "REAL")):
             if col not in have:
                 self._conn.execute(f"ALTER TABLE crawl_runs ADD COLUMN {col} {decl}")
-        if "answer_id" not in {r[1] for r in self._conn.execute("PRAGMA table_info(chat_log)")}:
-            self._conn.execute("ALTER TABLE chat_log ADD COLUMN answer_id TEXT")
+        have = {r[1] for r in self._conn.execute("PRAGMA table_info(chat_log)")}
+        for col, decl in (("answer_id", "TEXT"), ("cached", "INTEGER DEFAULT 0")):
+            if col not in have:
+                self._conn.execute(f"ALTER TABLE chat_log ADD COLUMN {col} {decl}")
         have = {r[1] for r in self._conn.execute("PRAGMA table_info(config_versions)")}
         for col, decl in (("canary_percent", "INTEGER DEFAULT 100"), ("approved_by", "TEXT"), ("approved_at", "REAL"),
                           ("promoted_by", "TEXT"), ("promoted_at", "REAL"), ("served", "INTEGER DEFAULT 0")):

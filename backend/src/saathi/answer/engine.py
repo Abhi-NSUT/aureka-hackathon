@@ -78,6 +78,7 @@ class Answer:
     table: dict | None = None      # {"columns", "rows", "cites", "cite_by", "caption"}: values quoted from pages
     clarify: dict | None = None    # {"question", "options": [{"label", "message"}]}: tappable follow-ups
     calculator: dict | None = None # {"type", "amount", "rate", "months", "result", "rate_hint"}: EMI / FD card
+    cached: bool = False           # answered from the repeat-question cache
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -212,6 +213,7 @@ class AnswerEngine:
     # ------------------------------------------------------------------ public
     def answer(self, session_id: str, message: str, lang: str | None = None) -> Answer:
         t0 = time.perf_counter()
+        deadline = time.monotonic() + self.s.answer_deadline_s  # for model calls; the offline answer needs no budget
         aid = uuid.uuid4().hex[:12]
         pii = mask(message[:2000])
         text = pii.text
@@ -226,7 +228,8 @@ class AnswerEngine:
             ans.latency_ms = int((time.perf_counter() - t0) * 1000)
             self.db.log_chat(session=hashlib.sha256(session_id.encode()).hexdigest()[:16], lang=ans.lang,
                              intent=ans.intent, outcome=ans.outcome, confidence=ans.confidence,
-                             latency_ms=ans.latency_ms, n_citations=len(ans.citations), answer_id=ans.id)
+                             latency_ms=ans.latency_ms, n_citations=len(ans.citations), answer_id=ans.id,
+                             cached=int(ans.cached))
             if ans.outcome in ("not_found", "partial") and ans.intent == Intent.INFO.value:
                 self._record_gap(text, ans)
             return ans
@@ -249,7 +252,16 @@ class AnswerEngine:
                                self._default_suggestions(lang), warnings))
 
         turns = state["turns"] = state["turns"] if "turns" in state else self.sessions.get(session_id)
-        search_query, extra = self._rewrite(text, turns)
+        cache_key = None
+        if not turns and not pii.has_secret and self.s.answer_cache_ttl_s > 0:  # first turn: no context to depend on
+            cache_key = self._cache_key(text, lang)
+            hit = self._cache_get(cache_key)
+            if hit:
+                ans, turn = hit
+                ans.id, ans.cached = aid, True
+                turns.append(turn)
+                return done(ans)
+        search_query, extra = self._rewrite(text, turns, deadline)
         idx = self.store.live()
         if idx is None:
             return done(Answer(aid, t("not_found", lang), [], intent.value, lang, "not_found", 0.0, [], warnings,
@@ -306,7 +318,7 @@ class AnswerEngine:
             extractive = False
         elif self.llm is not None:
             try:
-                body, used = self._compose_llm(text, lang, chosen, turns)
+                body, used = self._compose_llm(text, lang, chosen, turns, deadline)
                 extractive = False
             except Exception as e:  # rate limit, outage, bad key: answer from the pages without the model
                 log.warning("LLM %s failed, using the offline answer: %s", self.llm.name, e)
@@ -365,8 +377,43 @@ class AnswerEngine:
         ans = Answer(aid, "\n\n".join(p for p in parts if p), cites, intent.value, lang, outcome, round(conf, 3),
                      self._suggestions(cites, lang), warnings, search_query,
                      table=table.to_dict() if table else None, clarify=clarify)
-        turns.append(Turn(text, search_query, self._topic_terms(q_tokens), [c.url for c in cites]))
+        turn = Turn(text, search_query, self._topic_terms(q_tokens), [c.url for c in cites])
+        turns.append(turn)
+        if cache_key:
+            self._cache_put(cache_key, ans, turn)
         return done(ans)
+
+    # ------------------------------------------------------------------ repeat-question cache
+    def _cache_key(self, masked_text: str, lang: str) -> str:
+        wording = " ".join(re.findall(r"\w+", masked_text.lower()))  # case, spacing and punctuation ignored
+        return hashlib.sha256(f"{self.db.live_version()}|{lang}|{wording}".encode()).hexdigest()
+
+    def _cache_get(self, key: str) -> tuple[Answer, Turn] | None:
+        row = self.db.one("SELECT body, created_at FROM answer_cache WHERE key=? AND version_id=?",
+                          (key, self.db.live_version()))
+        if not row or time.time() - row["created_at"] > self.s.answer_cache_ttl_s:
+            return None
+        try:
+            d = json.loads(row["body"])
+            a = d["answer"]
+            a["citations"] = [Citation(**c) for c in a["citations"]]
+            ans, turn = Answer(**a), Turn.from_dict(d["turn"])
+        except (ValueError, KeyError, TypeError):
+            return None
+        self.db.execute("UPDATE answer_cache SET hits = hits + 1 WHERE key=?", (key,))
+        return ans, turn
+
+    def _cache_put(self, key: str, ans: Answer, turn: Turn) -> None:
+        now = time.time()
+        version = self.db.live_version()
+        a = ans.to_dict()
+        a.pop("latency_ms", None)
+        self.db.execute("INSERT OR REPLACE INTO answer_cache (key, version_id, body, created_at, hits) VALUES (?,?,?,?,0)",
+                        (key, version, json.dumps({"answer": a, "turn": turn.to_dict()}, ensure_ascii=False), now))
+        if now - getattr(self, "_cache_purge", 0) > 600:
+            self._cache_purge = now
+            self.db.execute("DELETE FROM answer_cache WHERE version_id IS NOT ? OR created_at < ?",
+                            (version, now - self.s.answer_cache_ttl_s))
 
     def _record_gap(self, masked_text: str, ans: Answer) -> None:
         """Keep the keywords of a question the website could not answer: no message text, only the
@@ -540,7 +587,7 @@ class AnswerEngine:
     def _topic_terms(tokens: list[str]) -> list[str]:
         return [tk for tk in tokens if tk.isalpha() and len(tk) > 2][:6]
 
-    def _rewrite(self, text: str, turns: deque) -> tuple[str, list[str]]:
+    def _rewrite(self, text: str, turns: deque, deadline: float | None = None) -> tuple[str, list[str]]:
         """Make a follow-up question standalone using the previous turn."""
         if not turns:
             return text, []
@@ -559,7 +606,7 @@ class AnswerEngine:
                     "Rewrite the user's latest message as one standalone search query in English for a bank website. "
                     "Use the conversation for context. Output only the query.",
                     [{"role": "user", "content": f"Conversation:\n{history}\n\nLatest message: {text}"}],
-                    max_tokens=80, fast=True,
+                    max_tokens=80, fast=True, deadline=deadline,
                 ).strip()
             except Exception as e:
                 log.warning("LLM %s failed to rewrite a follow-up, using keyword carry-over: %s", self.llm.name, e)
@@ -656,7 +703,8 @@ class AnswerEngine:
             lines += [f"- {u} [{renum[ci]}]" for u, _ in units]
         return "\n".join(lines), [hits[ci] for ci in used_ci]
 
-    def _compose_llm(self, question: str, lang: str, hits: list[Hit], turns: deque) -> tuple[str, list[Hit]]:
+    def _compose_llm(self, question: str, lang: str, hits: list[Hit], turns: deque,
+                     deadline: float | None = None) -> tuple[str, list[Hit]]:
         language = {"en": "English", "hi": "Hindi (Devanagari script)", "hinglish": "Hinglish (Hindi in Roman script, as the user wrote)"}[lang]
         sources = "\n".join(
             f'<source id="{i + 1}" title="{h.chunk.title}" section="{h.chunk.section}">\n{h.chunk.text}\n</source>'
@@ -673,7 +721,7 @@ class AnswerEngine:
         )
         history = "\n".join(f"Earlier question: {tn.question}" for tn in list(turns)[-2:])
         content = f"<sources>\n{sources}\n</sources>\n\n{history}\nQuestion: {question}"
-        body = self.llm.complete(system, [{"role": "user", "content": content}], max_tokens=700)
+        body = self.llm.complete(system, [{"role": "user", "content": content}], max_tokens=700, deadline=deadline)
         cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", body) if 0 < int(n) <= len(hits)})
         renum = {old: new + 1 for new, old in enumerate(cited)}
         body = re.sub(r"\[(\d+)\]", lambda m: f"[{renum[int(m.group(1))]}]" if int(m.group(1)) in renum else "", body)

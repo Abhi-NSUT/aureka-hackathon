@@ -97,6 +97,12 @@ class Settings(BaseSettings):
     rate_limit_store: Literal["sqlite", "memory"] = "sqlite"
     session_ttl_s: int = 1800
     gap_retention_days: int = 30  # how long keywords of unanswered questions are kept
+    # Repeat questions (same wording, same language, first turn of a conversation) are answered from a
+    # cache that a new index version makes stale. 0 turns the cache off.
+    answer_cache_ttl_s: int = 21600
+    # Total time an answer may spend waiting for the language model (including retries) before the
+    # offline answer is used instead.
+    answer_deadline_s: float = 8.0
     # Where follow-up context is kept. "sqlite" lets several server processes share conversations;
     # "memory" is per process (fine for one worker).
     session_store: Literal["sqlite", "memory"] = "sqlite"

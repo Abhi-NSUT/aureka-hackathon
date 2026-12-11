@@ -31,7 +31,8 @@ log = logging.getLogger("saathi.llm")
 class LLM(Protocol):
     name: str
 
-    def complete(self, system: str, messages: list[dict], max_tokens: int = 1024, fast: bool = False) -> str: ...
+    def complete(self, system: str, messages: list[dict], max_tokens: int = 1024, fast: bool = False,
+                 deadline: float | None = None) -> str: ...
 
     def stream(self, system: str, messages: list[dict], max_tokens: int = 1024) -> Iterator[str]: ...
 
@@ -45,13 +46,21 @@ class _AnthropicLike:
         self.router_model = router_model
         self.name = name
 
-    def complete(self, system: str, messages: list[dict], max_tokens: int = 1024, fast: bool = False) -> str:
+    def complete(self, system: str, messages: list[dict], max_tokens: int = 1024, fast: bool = False,
+                 deadline: float | None = None) -> str:
+        extra = {}
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left < 0.5:
+                raise LLMError(f"{self.name}: no time left for the model")
+            extra["timeout"] = left
         r = self.client.messages.create(
             model=self.router_model if fast else self.answer_model,
             max_tokens=max_tokens,
             system=system,
             messages=messages,
             output_config={"effort": "low"},
+            **extra,
         )
         if r.stop_reason == "refusal":
             return ""
@@ -122,6 +131,7 @@ class OpenAICompatLLM:
         self.model = model
         self.fast_model = fast_model or model
         self.max_retries = max_retries
+        self.timeout_s = timeout_s
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         if name == "openrouter":
             headers["X-Title"] = "AU Saathi prototype"
@@ -141,13 +151,21 @@ class OpenAICompatLLM:
             body["max_tokens"] = max_tokens + 1024
         return body
 
-    def complete(self, system: str, messages: list[dict], max_tokens: int = 1024, fast: bool = False) -> str:
+    def complete(self, system: str, messages: list[dict], max_tokens: int = 1024, fast: bool = False,
+                 deadline: float | None = None) -> str:
+        """`deadline` (time.monotonic()) caps the whole call, retries included: past it, LLMError."""
         body = self._body(self.fast_model if fast else self.model, system, messages, max_tokens)
         err = ""
         for attempt in range(self.max_retries + 1):
             retry_after = 0.0
+            timeout = None
+            if deadline is not None:
+                left = deadline - time.monotonic()
+                if left < 0.5:
+                    raise LLMError(f"{self.name}: no time left for the model ({err or 'deadline'})")
+                timeout = min(self.timeout_s, left)
             try:
-                r = self.client.post("chat/completions", json=body)
+                r = self.client.post("chat/completions", json=body, **({"timeout": timeout} if timeout else {}))
             except httpx.HTTPError as e:
                 err = f"{type(e).__name__}: {e}"
             else:
@@ -170,6 +188,8 @@ class OpenAICompatLLM:
             wait = max(1.5 * (2 ** attempt), retry_after)
             if wait > 10:  # long rate-limit wait: give the customer the offline answer now instead
                 break
+            if deadline is not None and time.monotonic() + wait > deadline - 0.5:
+                break  # no time for another try
             time.sleep(wait)
         raise LLMError(f"{self.name}: {err}")
 

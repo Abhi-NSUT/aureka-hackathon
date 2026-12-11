@@ -88,7 +88,7 @@ class FakeLLM:
     """Cites whichever source holds the real rate, then invents a second number."""
     name = "fake"
 
-    def complete(self, system, messages, max_tokens=1024, fast=False):
+    def complete(self, system, messages, max_tokens=1024, fast=False, deadline=None):
         import re
 
         if fast:
@@ -104,6 +104,7 @@ def test_llm_path_verifies_numbers_and_renumbers_citations(settings, db, demo_st
     llm = FakeLLM()
     engine = AnswerEngine(settings, db, demo_store, llm=llm)
     a = engine.answer("s11", "What is the FD interest rate for 1 year?")
+    assert hasattr(llm, "cited")                                # the model path ran, not the offline fallback
     assert "7.25%" in a.text and "9.99" not in a.text          # invented number removed
     assert "[1]" in a.text and len(a.citations) == 1            # citations renumbered from 1
     assert a.citations[0].url.endswith("fixed-deposit")

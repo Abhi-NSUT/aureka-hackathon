@@ -88,3 +88,27 @@ def test_config_versions_and_rollback(client):
     assert client.get("/v1/config", headers=KEY).json()["brandColor"] == "#222222"
     client.post("/admin/v1/config/rollback", headers=ADMIN)
     assert client.get("/v1/config", headers=KEY).json()["brandColor"] == "#111111"
+
+
+def test_widget_is_served_minified_gzipped_and_cacheable(client):
+    r = client.get("/widget/v1/widget.js", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200 and r.headers["content-encoding"] == "gzip"
+    assert r.text.startswith("/*! AU Saathi widget")  # the minified build, not the source
+    assert client.get("/widget/v1/widget.js", headers={"If-None-Match": r.headers["etag"]}).status_code == 304
+
+
+def test_minified_widget_is_built_from_the_current_source():
+    """Fails when widget.js was edited without rebuilding: run `npm run build` in widget/."""
+    import hashlib
+    from saathi.api import STATIC
+    src = hashlib.sha256((STATIC / "widget.js").read_bytes()).hexdigest()
+    assert f"source sha256:{src}" in (STATIC / "widget.min.js").read_text()[:200]
+
+
+def test_stale_minified_widget_falls_back_to_source(tmp_path, monkeypatch):
+    import saathi.api as api
+    (tmp_path / "widget.js").write_text("/* readable */ var a = 1;")
+    (tmp_path / "widget.min.js").write_text("/*! AU Saathi widget | source sha256:old */var a=2;")
+    monkeypatch.setattr(api, "STATIC", tmp_path)
+    monkeypatch.setattr(api, "_WIDGET", {})
+    assert api.widget_bundle()[0].startswith(b"/* readable */")

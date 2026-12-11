@@ -25,3 +25,4 @@ docs/*.pdf
 plan.md
 *.pptx
 UC1_*.pdf
+node_modules/

@@ -3,11 +3,24 @@
   "version": "1.0.0",
   "description": "AU Saathi conversational search widget: a dependency-free <saathi-chat> web component.",
   "main": "saathi-widget.js",
-  "files": ["saathi-widget.js", "README.md"],
+  "files": [
+    "saathi-widget.js",
+    "README.md"
+  ],
   "scripts": {
-    "prepack": "cp ../backend/src/saathi/static/widget.js saathi-widget.js"
+    "prepack": "node build.mjs && cp ../backend/src/saathi/static/widget.min.js saathi-widget.js",
+    "build": "node build.mjs"
   },
-  "keywords": ["web-component", "chat", "search", "banking"],
+  "keywords": [
+    "web-component",
+    "chat",
+    "search",
+    "banking"
+  ],
   "license": "UNLICENSED",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2"
+  }
 }

@@ -9,6 +9,8 @@ Static:                                               /widget/v1/widget.js, /adm
 from __future__ import annotations
 
 import asyncio
+import gzip
+import hashlib
 import json
 import logging
 import time
@@ -20,7 +22,7 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .answer.engine import AnswerEngine
@@ -98,6 +100,28 @@ async def _scheduler(svc: Services) -> None:
         if svc.pipeline.running is None:
             log.info("scheduled refresh starting")
             await svc.pipeline.crawl(trigger="schedule")
+
+
+def widget_bundle() -> tuple[bytes, bytes, str]:
+    """The widget script to send: the minified build when it was built from the current source
+    (its banner carries the source hash), otherwise the readable source. Returned with a gzip copy
+    and an ETag, and cached until either file changes."""
+    src, mini = STATIC / "widget.js", STATIC / "widget.min.js"
+    key = (src.stat().st_mtime_ns, mini.stat().st_mtime_ns if mini.exists() else 0)
+    if _WIDGET.get("key") != key:
+        source = src.read_bytes()
+        body = source
+        if mini.exists():
+            built = mini.read_bytes()
+            if f"source sha256:{hashlib.sha256(source).hexdigest()}".encode() in built[:200]:
+                body = built
+            else:
+                log.warning("widget.min.js is out of date; serving widget.js (run `npm run build` in widget/)")
+        _WIDGET.update(key=key, value=(body, gzip.compress(body, 9), '"' + hashlib.sha256(body).hexdigest()[:16] + '"'))
+    return _WIDGET["value"]
+
+
+_WIDGET: dict = {}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -359,9 +383,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------------ static
     @app.get("/widget/v1/widget.js")
-    def widget_js():
-        return FileResponse(STATIC / "widget.js", media_type="application/javascript",
-                            headers={"Cache-Control": "public, max-age=300"})
+    def widget_js(request: Request):
+        body, gz, etag = widget_bundle()
+        headers = {"Cache-Control": "public, max-age=300", "ETag": etag, "Vary": "Accept-Encoding"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            return Response(gz, media_type="application/javascript", headers=headers | {"Content-Encoding": "gzip"})
+        return Response(body, media_type="application/javascript", headers=headers)
 
     @app.get("/admin")
     def admin_page():

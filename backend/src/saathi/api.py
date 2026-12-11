@@ -1,6 +1,6 @@
 """HTTP API.
 
-Public (needs a publishable key + allowed origin):   /v1/chat (SSE or JSON), /v1/search, /v1/feedback,
+Public (needs a publishable key + allowed origin):   /v1/chat (SSE or JSON), /v1/search, /v1/calc, /v1/feedback,
                                                        /v1/suggestions
 Admin (Bearer token):                                 /admin/v1/*
 Static:                                               /widget/v1/widget.js, /admin, / (demo host page)
@@ -30,6 +30,7 @@ from .index.embeddings import make_embedder
 from .index.store import IndexStore
 from .ingest.pipeline import CrawlPipeline
 from .llm import make_llm
+from .answer import calc
 from .safety.ratelimit import RateLimiter
 
 log = logging.getLogger("saathi.api")
@@ -43,6 +44,14 @@ class ChatIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
     lang: Literal["en", "hi", "hinglish", "auto"] = "auto"
     stream: bool = True
+
+
+class CalcIn(BaseModel):
+    type: Literal["emi", "fd"]
+    amount: float = Field(ge=100, le=1e10)
+    rate: float = Field(ge=0.01, le=36, description="interest rate, % per year, entered by the customer")
+    months: int = Field(ge=1, le=480)
+    lang: Literal["en", "hi", "hinglish"] = "en"
 
 
 class FeedbackIn(BaseModel):
@@ -156,11 +165,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield f"event: delta\ndata: {json.dumps(' '.join(words[i:i + 12]) + (' ' if i + 12 < len(words) else ''))}\n\n"
             yield f"event: citations\ndata: {json.dumps(payload['citations'])}\n\n"
             done = {'suggestions': ans.suggestions, 'latency_ms': ans.latency_ms, 'table': ans.table,
-                    'clarify': ans.clarify}
+                    'clarify': ans.clarify, 'calculator': ans.calculator}
             yield f"event: done\ndata: {json.dumps(done, ensure_ascii=False)}\n\n"
 
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/v1/calc")
+    def calculate(body: CalcIn, client: str = Depends(public_client)):
+        """EMI or FD maturity estimate from the customer's own numbers (used by the widget's calculator card)."""
+        req = calc.CalcRequest(body.type, body.amount, body.rate, body.months)
+        try:
+            result = calc.compute(req)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        note = calc.ESTIMATE_NOTE[body.lang].format(tax=calc.TAX[body.lang] if body.type == "fd" else "")
+        return {"result": result, "text": calc.describe(req, result, body.lang), "note": note}
 
     @app.get("/v1/search")
     def search(q: str = Query(min_length=1, max_length=300), k: int = Query(5, ge=1, le=10),

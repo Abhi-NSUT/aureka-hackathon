@@ -25,6 +25,7 @@ from ..llm import LLM
 from ..safety.injection import REFUSAL, check_input
 from ..safety.output import verify_answer
 from ..safety.pii import SECRET_WARNING, mask
+from . import calc
 from .compare import (Table, Target, catalog, clarify_ambiguous, clarify_suitable, compare_pages, compare_targets,
                       has_devanagari, page_facts, products_in, rows_to_table, table_as_text)
 from .router import Intent, classify, t
@@ -71,6 +72,7 @@ class Answer:
     latency_ms: int = 0
     table: dict | None = None      # {"columns", "rows", "cites", "cite_by", "caption"}: values quoted from pages
     clarify: dict | None = None    # {"question", "options": [{"label", "message"}]}: tappable follow-ups
+    calculator: dict | None = None # {"type", "amount", "rate", "months", "result", "rate_hint"}: EMI / FD card
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -84,6 +86,7 @@ class Turn:
     search_query: str
     topic_terms: list[str]
     urls: list[str]
+    calc: calc.CalcRequest | None = None  # last calculation, so "and for 15 years?" can update it
 
 
 class Sessions:
@@ -161,6 +164,12 @@ class AnswerEngine:
         inj = check_input(text)
         if inj.blocked:
             return done(Answer(aid, REFUSAL[lang], [], "attack", lang, "blocked", 0.0, self._default_suggestions(lang), warnings))
+
+        if not pii.has_secret:
+            turns = self.sessions.get(session_id)
+            req = self._calc_request(text, turns)
+            if req is not None:
+                return done(self._calculator(aid, req, text, lang, warnings, turns))
 
         intent = classify(text)
         if pii.has_secret and intent == Intent.INFO:
@@ -282,6 +291,72 @@ class AnswerEngine:
                      table=table.to_dict() if table else None, clarify=clarify)
         turns.append(Turn(text, search_query, self._topic_terms(q_tokens), [c.url for c in cites]))
         return done(ans)
+
+    # ------------------------------------------------------------------ calculators
+    @staticmethod
+    def _calc_request(text: str, turns: deque) -> calc.CalcRequest | None:
+        kind = calc.detect(text)
+        if kind:
+            return calc.parse(text, kind) if kind != "any" else calc.CalcRequest("any")
+        prev = turns[-1].calc if turns else None
+        # "and for 15 years?", "at 9% then?" -- but not a new question that names a product
+        if prev is not None and len(text.split()) <= 7 and not products_in(text) and not calc.FD_RX.search(text):
+            new = calc.parse(text, prev.kind)
+            if new.amount is not None or new.rate is not None or new.months is not None:
+                return calc.CalcRequest(prev.kind, new.amount if new.amount is not None else prev.amount,
+                                        new.rate if new.rate is not None else prev.rate,
+                                        new.months if new.months is not None else prev.months)
+        return None
+
+    def _rate_hint(self, kind: str, text: str) -> tuple[float, Citation, str] | None:
+        """The rate the website states for this product, only when it states exactly one."""
+        vid = self.db.live_version()
+        product = next(iter(products_in(text)), "home loan" if kind == "emi" else "fixed deposit")
+        rows = self.db.all("SELECT subject, value, url FROM facts WHERE version_id=? AND attribute='interest rate'",
+                           (vid,))
+        rows = [r for r in rows if r["subject"].split("[", 1)[0].strip() == product]
+        values = {r["value"] for r in rows}
+        if len(values) != 1 or not values.pop().endswith("%"):
+            return None
+        page = self.db.one("SELECT url, title, text FROM pages WHERE url=?", (rows[0]["url"],))
+        if not page:
+            return None
+        return float(rows[0]["value"].rstrip("%")), Citation(1, page["url"], page["title"], "", page["text"][:240]), product
+
+    def _calculator(self, aid: str, req: calc.CalcRequest, text: str, lang: str, warnings: list[str],
+                    turns: deque) -> Answer:
+        if req.kind == "any":
+            opts = [{"label": "EMI", "message": {"en": "EMI calculator", "hinglish": "EMI calculator",
+                                                 "hi": "EMI कैलकुलेटर"}[lang]},
+                    {"label": "FD", "message": {"en": "FD calculator", "hinglish": "FD calculator",
+                                                "hi": "FD कैलकुलेटर"}[lang]}]
+            return Answer(aid, self._join(warnings, calc.ASK_WHICH[lang]), [], "calculator", lang, "clarify", 1.0,
+                          [], warnings, clarify={"question": calc.ASK_WHICH[lang], "asks": "calculator", "options": opts})
+        card = {"type": req.kind, "amount": req.amount, "rate": req.rate, "months": req.months, "result": None,
+                "rate_hint": None}
+        cites: list[Citation] = []
+        problem = calc.validate(req)
+        if problem:
+            field_name = {"amount": {"en": "amount", "hinglish": "amount", "hi": "राशि"},
+                          "rate": {"en": "interest rate", "hinglish": "byaj dar", "hi": "ब्याज दर"},
+                          "tenure": {"en": "tenure", "hinglish": "avadhi", "hi": "अवधि"}}[problem][lang]
+            body, outcome = calc.OUT_OF_RANGE[lang].format(field=field_name), "clarify"
+        elif req.complete():
+            card["result"] = calc.compute(req)
+            note = calc.ESTIMATE_NOTE[lang].format(tax=calc.TAX[lang] if req.kind == "fd" else "")
+            body, outcome = calc.describe(req, card["result"], lang) + "\n\n" + note, "calculated"
+        else:
+            body, outcome = calc.ASK_INPUTS[req.kind][lang], "clarify"
+            if req.rate is None:
+                hint = self._rate_hint(req.kind, text)
+                if hint:
+                    rate, cite, product = hint
+                    cites = [cite]
+                    card["rate_hint"] = {"rate": rate, "source": 1}
+                    body += "\n\n" + calc.RATE_HINT[lang].format(rate=calc.rate_text(rate), product=product) + " [1]"
+        turns.append(Turn(text, text, [], [c.url for c in cites], calc=req))
+        return Answer(aid, self._join(warnings, body), cites, "calculator", lang, outcome, 1.0, [], warnings,
+                      calculator=card)
 
     # ------------------------------------------------------------------ steps
     def _product_catalog(self) -> dict[str, set[str]]:

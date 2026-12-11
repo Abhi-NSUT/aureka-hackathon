@@ -148,7 +148,7 @@ Also required:
 - [x] Show behaviour when information is unavailable or uncertain
 - [ ] Held-out benchmark written by people outside the team (current set was used during development)
 - [ ] Benchmark on real AU Bank content (needs the sitemap unblocked)
-- [ ] Larger benchmark (target ~320 questions; currently 80)
+- [~] Larger benchmark (target ~320 questions; currently 179, incl. comparison, clarify, calculator and outdated cases)
 
 ## Suggested test scenarios (section 7)
 
@@ -173,8 +173,8 @@ Also required:
 2. ~~Clarifying questions and comparison tables~~ (done)
 3. ~~FD and EMI calculators~~ (done)
 4. ~~Stale-content check~~ (done)
-5. Richer demo corpus so the demo looks like a real bank site.
-6. Larger benchmark (toward ~320 questions), including multi-turn and Hindi/Hinglish.
+5. ~~Richer demo corpus~~ (done: 17 pages)
+6. Larger benchmark: 179 of ~320 questions done; the rest best written by people outside the team (held-out).
 7. Sessions in SQLite so several server workers share them.
 8. Approval step (second admin) and canary release for config changes.
 9. Accessibility pass on the widget; minify it and measure page impact.

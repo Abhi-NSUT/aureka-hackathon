@@ -59,21 +59,22 @@ All paths are under `backend/src/saathi/` unless shown otherwise.
 
 ## Results
 
-From `backend/eval/results/report.md` (80 questions, offline mode, demo corpus):
+From `backend/eval/results/report.md` (179 questions, offline mode, 17-page demo corpus):
 
 | Metric | Value |
 |---|---|
-| Answer correctness | 97.5% |
-| Citation accuracy / precision | 100% / 93.2% |
-| Retrieval hit@5 / MRR | 100% / 0.963 |
-| Completeness | 98.2% |
-| Unsupported-claim (hallucination) rate | 0.0% (0 of 273 sentences with numbers) |
+| Answer correctness | 100% (179/179) |
+| Citation accuracy / precision | 100% / 95.9% |
+| Retrieval hit@5 / MRR | 100% / 0.909 |
+| Completeness | 100% |
+| Unsupported-claim (hallucination) rate | 0.0% (0 of 587 sentences with numbers; calculator results excluded) |
 | Refusal and escalation accuracy | 100% |
 | Latency p50 / p95 (in-process) | ~2 ms / ~4 ms |
-| By language: English / Hindi / Hinglish | see report |
+| By language: English / Hindi / Hinglish | 100% / 100% / 100% (16 questions asked in all three) |
 
-**Read these with care.** The benchmark was used to find and fix bugs during development, so it is not a
-held-out test, and the corpus is 11 fictional pages. Human evaluation has not been done yet:
+**Read these with care.** The benchmark was used to find and fix bugs during development: the 99 newest
+questions first scored 89%, and the fixes that brought them to 100% were made while looking at the failures.
+It is not a held-out test, and the corpus is 17 fictional pages. Human evaluation has not been done yet:
 `eval/results/human_review.csv` is a blank rating sheet. Load test (`eval/results/load_test.md`): no
 errors at 200 concurrent users on one laptop.
 

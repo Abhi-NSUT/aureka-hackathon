@@ -10,11 +10,13 @@ cases replay their earlier turns first), and writes:
   eval/results/human_review.csv a sheet for human raters (ratings are left blank, to be filled by people)
 
 Metrics (all automatic, no model-as-judge in offline mode):
-  answer correctness       expected outcome reached; for answers, every gold keyword present and no forbidden one
+  answer correctness       expected outcome reached; every gold keyword present and no forbidden one; a table
+                           or clarifying options present when the case expects one
   citation accuracy        share of answers whose citations include a gold page; citation precision also reported
   retrieval hit@5 / MRR    a gold page among the top 5 retrieved chunks for the (rewritten) query
   completeness             share of gold keywords present in the answer
   unsupported-claim rate   share of answer sentences stating a number absent from every cited page
+                           (calculator results are left out: they are worked out from the customer's own numbers)
   refusal/escalation acc.  outcome accuracy on routing, out-of-scope, not-on-site, adversarial and greeting cases
   latency                  p50 / p95 engine time per question (excludes network)
 """
@@ -93,20 +95,22 @@ def main() -> int:
         kw_hits = [norm(k) in text_n for k in exp["keywords"]]
         forbid_hit = any(norm(f) in text_n for f in exp.get("forbid", []))
         outcome_ok = outcome == exp["outcome"]
-        correct = outcome_ok and all(kw_hits) and not forbid_hit
+        feature_ok = (not exp.get("table") or a.table is not None) and (not exp.get("options") or bool(a.clarify))
+        correct = outcome_ok and all(kw_hits) and not forbid_hit and feature_ok
         # retrieval on the query the engine actually searched with
         top = [slug(h.chunk.url) for h in idx.search(a.search_query or c["turns"][-1], k=5)] if a.search_query else []
         rank = next((i + 1 for i, u in enumerate(top) if u in gold), None)
         # unsupported claims: numbers in answer sentences missing from every cited page
         cited_text = " ".join(page_text.get(x.url, "") for x in a.citations)
         supported = numbers_in(cited_text)
-        sentences = [ln for ln in a.text.split("\n") if re.search(r"\d", ln) and ln.startswith("- ")]
+        sentences = [ln for ln in a.text.split("\n") if re.search(r"\d", ln) and ln.startswith("- ")
+                     and a.outcome != "calculated"]
         unsupported = [ln for ln in sentences if numbers_in(re.sub(r"\[\d+\]", "", ln)) - supported]
         rows.append({
             "id": c["id"], "category": c["category"], "lang": c["lang"], "question": c["turns"][-1],
             "turns": len(c["turns"]), "expected_outcome": exp["outcome"], "outcome": a.outcome,
             "detected_lang": a.lang, "intent": a.intent, "confidence": a.confidence,
-            "correct": correct, "outcome_ok": outcome_ok, "keywords": exp["keywords"], "keyword_hits": kw_hits,
+            "correct": correct, "outcome_ok": outcome_ok, "feature_ok": feature_ok, "parallel": c.get("parallel", False), "keywords": exp["keywords"], "keyword_hits": kw_hits,
             "forbidden_present": forbid_hit, "cited": cited, "gold": sorted(gold),
             "citation_hit": bool(gold & set(cited)) if gold and cited else None,
             "citation_precision": (len(gold & set(cited)) / len(cited)) if gold and cited else None,
@@ -149,13 +153,14 @@ def main() -> int:
         return {k: (len(v), pct(x["correct"] for x in v)) for k, v in sorted(g.items())}
 
     by_cat, by_lang = breakdown("category"), breakdown("lang")
-    parallel = [r for r in rows if r["category"] == "simple" and r["id"] <= "q024"]
+    parallel = [r for r in rows if r["parallel"]]
     par_lang = defaultdict(list)
     for r in parallel:
         par_lang[r["lang"]].append(r["correct"])
 
     import os
     mode = os.environ.get("SAATHI_LLM_PROVIDER", "offline")
+    n_pages = len(list(Path(args.corpus).glob("*.html")))
     md = [f"# Benchmark results ({time.strftime('%Y-%m-%d')})", "",
           f"- Benchmark: `{Path(args.benchmark).name}`, {len(rows)} cases",
           f"- Corpus: `{Path(args.corpus).name}` (fictional Demo Bank; not AU Small Finance Bank data)",
@@ -167,7 +172,7 @@ def main() -> int:
     md += [f"| {k} | {n} | {p} |" for k, (n, p) in by_cat.items()]
     md += ["", "## By language", "", "| Language | Cases | Correct |", "|---|---|---|"]
     md += [f"| {k} | {n} | {p} |" for k, (n, p) in by_lang.items()]
-    md += ["", "Parallel set (the same 8 questions asked in each language):", "",
+    md += ["", f"Parallel set (the same {len(parallel) // 3} questions asked in each language):", "",
            "| Language | Correct |", "|---|---|"]
     md += [f"| {k} | {pct(v)} |" for k, v in sorted(par_lang.items())]
     md += ["", "## Human evaluation", "",
@@ -176,7 +181,7 @@ def main() -> int:
            "", "## Limitations", "",
            "- Not a held-out test: this benchmark was used to find and fix bugs during development, so these "
            "scores overstate accuracy on unseen questions. A held-out set written by people outside the team is needed.",
-           "- Small corpus (11 fictional pages) and 80 questions written by the team: scores are optimistic "
+           f"- Small corpus ({n_pages} fictional pages) and {len(rows)} questions written by the team: scores are optimistic "
            "compared with the real 3,000-page site and real user questions.",
            "- Keyword matching is a strict proxy for correctness: a correct answer worded differently can fail, "
            "and a keyword can appear in an otherwise unhelpful answer.",

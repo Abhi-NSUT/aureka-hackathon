@@ -68,6 +68,8 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] Intuitive interface with suggested questions
 - [x] Guided journeys (open an account, find charges, compare products, get help)
 - [x] Follow-up support (suggestion chips after answers)
+- [x] Comparison tables: products on different pages are compared side by side from each page's own facts; tables on one page render as real tables (values quoted, never generated)
+- [x] Clarifying questions with tappable options for vague questions ("which account suits me?", "interest rate kya hai?"), built from the products the site has
 - [x] Source links shown as cards
 - [x] Mobile-responsive (full screen on phones)
 - [~] Accessible. *Keyboard support, screen-reader labels, live region and reduced-motion handling are in; no formal WCAG audit yet.*
@@ -167,7 +169,7 @@ Also required:
 
 **Product (can do now, free)**
 1. Widget: chat history that survives a page refresh, and a copy button on answers (👍/👎 feedback and read-aloud already exist).
-2. Clarifying questions with tappable options for vague questions; side-by-side tables for comparisons.
+2. ~~Clarifying questions and comparison tables~~ (done)
 3. FD and EMI calculators where the customer enters the rate (no invented numbers).
 4. Stale-content check: flag pages whose text carries old dates ("valid till 31 March 2024").
 5. Richer demo corpus so the demo looks like a real bank site.

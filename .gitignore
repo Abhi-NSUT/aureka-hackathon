@@ -10,6 +10,9 @@ __pycache__/
 .env.*
 !.env.example
 data/
+data-*/
+# Pages saved by hand from the bank's website: kept local (the repo is public)
+au_pages/
 *.sqlite
 *.sqlite3
 

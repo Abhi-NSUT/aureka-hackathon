@@ -56,7 +56,7 @@
   };
 
   var CSS = [
-    ":host{all:initial;--brand:#5B2A86;--accent:#E8650F;--ink:#1F1530;--muted:#6B6478;--bg:#fff;--soft:#F4F0FA;--line:#E4DAF0;",
+    ":host{all:initial;--brand:#5B2A86;--accent:#C2410C;--ink:#1F1530;--muted:#6B6478;--bg:#fff;--soft:#F4F0FA;--line:#E4DAF0;",
     "font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans','Noto Sans Devanagari',sans-serif;font-size:15px;line-height:1.45;color:var(--ink)}",
     "*{box-sizing:border-box}",
     "button{font:inherit;cursor:pointer}",
@@ -69,10 +69,10 @@
     "background:var(--bg);border-radius:16px;box-shadow:0 12px 40px rgba(42,15,76,.28);display:flex;flex-direction:column;overflow:hidden;z-index:2147483001}",
     ".panel[hidden]{display:none}",
     ".inline .panel{position:relative;bottom:auto;right:auto;left:auto;width:100%;max-width:none;height:560px;margin-top:8px;box-shadow:0 4px 18px rgba(42,15,76,.15)}",
-    "header{background:var(--brand);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:8px}",
-    "header h2{font-size:16px;margin:0;flex:1;font-weight:700}",
-    "header select{font:inherit;font-size:13px;border-radius:8px;border:0;padding:4px 6px;background:rgba(255,255,255,.15);color:#fff}",
-    "header select option{color:#000}",
+    ".head{background:var(--brand);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:8px}",
+    ".head h2{font-size:16px;margin:0;flex:1;font-weight:700}",
+    ".head select{font:inherit;font-size:13px;border-radius:8px;border:0;padding:4px 6px;background:rgba(255,255,255,.15);color:#fff}",
+    ".head select option{color:#000}",
     ".icon-btn{background:transparent;border:0;color:inherit;width:34px;height:34px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center}",
     ".icon-btn:hover{background:rgba(255,255,255,.15)}",
     ".log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;background:#fff}",
@@ -101,7 +101,8 @@
     ".calc input,.calc select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:var(--ink);background:#fff}",
     ".calc input{width:100%}.calc .row{display:flex;gap:6px}.calc .row input{flex:1}",
     ".calc .go{margin-top:10px;background:var(--brand);color:#fff;border:0;border-radius:8px;padding:7px 14px;font-weight:700}",
-    ".calc .hint{margin-top:4px;border:1px dashed var(--brand);background:var(--soft);color:var(--brand);border-radius:8px;padding:3px 8px;font-size:12px}",
+    ".calc .hintrow{display:flex;align-items:center;gap:4px;margin-top:4px}",
+    ".calc .hint{border:1px dashed var(--brand);background:var(--soft);color:var(--brand);border-radius:8px;padding:3px 8px;font-size:12px}",
     ".calc .out{margin-top:8px}.calc .out:empty{display:none}",
     ".chips{display:flex;flex-wrap:wrap;gap:6px}",
     ".chip{border:1px solid var(--line);background:#fff;color:var(--brand);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:600}",
@@ -200,6 +201,20 @@
     return parts[0] || "";
   }
 
+  // WCAG contrast ratio of a #hex colour against white text.
+  function readableOnWhite(hex) {
+    if (!hex || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return false;
+    var h = hex.slice(1); if (h.length === 3) h = h.replace(/(.)/g, "$1$1");
+    var lum = [0, 2, 4].map(function (i) {
+      var c = parseInt(h.substr(i, 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    var L = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2];
+    return 1.05 / (L + 0.05) >= 4.5;
+  }
+
+  function icon(ch) { return '<span aria-hidden="true">' + ch + "</span>"; }  // the button carries the label
+
   function uid() { return Math.random().toString(36).slice(2, 10); }
 
   // Chat history lives in sessionStorage: it survives a refresh and moving between pages of the
@@ -272,11 +287,14 @@
       var host = this.root.host;
       var brand = this.cfg("theme", c && c.brandColor);
       var accent = this.cfg("accent", c && c.accentColor);
-      if (brand && /^#[0-9a-f]{3,8}$/i.test(brand)) host.style.setProperty("--brand", brand);
-      if (accent && /^#[0-9a-f]{3,8}$/i.test(accent)) host.style.setProperty("--accent", accent);
+      // White text sits on both colours, so each must reach WCAG AA contrast (4.5:1) with white.
+      if (readableOnWhite(brand)) host.style.setProperty("--brand", brand);
+      else if (brand) console.warn("AU Saathi: brand colour " + brand + " is too light for white text; using the default.");
+      if (readableOnWhite(accent)) host.style.setProperty("--accent", accent);
+      else if (accent) console.warn("AU Saathi: accent colour " + accent + " is too light for white text; using the default.");
       if (c && c.title) this.titleText = c.title;
       if (c && c.greeting) this.greetingText = c.greeting;
-      var h = this.root.querySelector("header h2");
+      var h = this.root.querySelector(".head h2");
       if (h && this.titleText) h.textContent = this.titleText;
     }
 
@@ -292,11 +310,11 @@
             '<button type="submit">' + esc(this.t("send")) + "</button></form>"
           : '<button class="launcher ' + side + '" aria-haspopup="dialog" aria-expanded="false" aria-label="' + esc(this.t("open")) + '">' + ICON_CHAT + "</button>") +
         '<section class="panel ' + side + '" role="dialog" aria-label="' + esc(this.t("title")) + '" hidden>' +
-        "<header><h2>" + esc(this.titleText || this.t("title")) + "</h2>" +
+        '<div class="head"><h2>' + esc(this.titleText || this.t("title")) + "</h2>" +
         '<label class="sr" for="lang">Language</label><select id="lang">' +
         '<option value="auto">Auto</option><option value="en">English</option><option value="hinglish">Hinglish</option><option value="hi">हिंदी</option></select>' +
         '<button class="icon-btn new" aria-label="' + esc(this.t("newChat")) + '" title="' + esc(this.t("newChat")) + '">' + ICON_NEW + "</button>" +
-        '<button class="icon-btn close" aria-label="' + esc(this.t("close")) + '">' + ICON_X + "</button></header>" +
+        '<button class="icon-btn close" aria-label="' + esc(this.t("close")) + '">' + ICON_X + "</button></div>" +
         '<div class="log" role="log" aria-live="polite" aria-relevant="additions"></div>' +
         '<form class="ask"><label class="sr" for="msg">' + esc(this.t("placeholder")) + "</label>" +
         '<textarea id="msg" rows="1" maxlength="2000" placeholder="' + esc(this.t("placeholder")) + '"></textarea>' +
@@ -314,6 +332,15 @@
       r.querySelector("#lang").addEventListener("change", function (e) { self.uiLang = e.target.value; });
       r.querySelector(".close").addEventListener("click", function () { self.toggle(false); });
       r.querySelector(".new").addEventListener("click", function () { self.newChat(); });
+      // "#id" links cannot reach into a shadow root, so citation badges move focus to their source card here.
+      this.log.addEventListener("click", function (e) {
+        var a = e.target.closest && e.target.closest("a.cite");
+        if (!a) return;
+        var card = r.getElementById(a.getAttribute("href").slice(1));
+        e.preventDefault();
+        if (card) { var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+          card.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" }); card.focus(); }
+      });
       if (this.launcher) this.launcher.addEventListener("click", function () { self.toggle(); });
       r.querySelector(".ask").addEventListener("submit", function (e) { e.preventDefault(); self.send(self.input.value); });
       this.input.addEventListener("keydown", function (e) {
@@ -423,6 +450,7 @@
     addUser(text) {
       var d = document.createElement("div");
       d.className = "msg user"; d.textContent = text;
+      if (/[\u0900-\u097F]/.test(text)) d.lang = "hi";
       this.log.appendChild(d); this.scroll();
     }
 
@@ -513,11 +541,13 @@
     finish(bubble, meta, done, text, msgId, opts) {
       var self = this;
       opts = opts || {};
+      var LANG_TAG = { en: "en-IN", hi: "hi", hinglish: "hi-Latn" };
+      if (LANG_TAG[meta.lang]) bubble.lang = LANG_TAG[meta.lang];
       var tools = document.createElement("div");
       tools.className = "tools";
       [["👍", 1, this.t("helpful")], ["👎", -1, this.t("notHelpful")]].forEach(function (b) {
         var btn = document.createElement("button");
-        btn.type = "button"; btn.textContent = b[0]; btn.setAttribute("aria-label", b[2]); btn.setAttribute("aria-pressed", "false");
+        btn.type = "button"; btn.innerHTML = icon(b[0]); btn.setAttribute("aria-label", b[2]); btn.title = b[2]; btn.setAttribute("aria-pressed", "false");
         btn.addEventListener("click", function () {
           tools.querySelectorAll("button[data-fb]").forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
           btn.setAttribute("aria-pressed", "true");
@@ -530,17 +560,17 @@
       });
       if ("speechSynthesis" in window) {
         var sp = document.createElement("button");
-        sp.type = "button"; sp.textContent = "🔊"; sp.setAttribute("aria-label", this.t("speak"));
+        sp.type = "button"; sp.innerHTML = icon("🔊"); sp.setAttribute("aria-label", this.t("speak")); sp.title = this.t("speak");
         sp.addEventListener("click", function () { self.speak(text, meta.lang); });
         tools.appendChild(sp);
       }
       var cp = document.createElement("button");
-      cp.type = "button"; cp.textContent = "⧉"; cp.setAttribute("aria-label", this.t("copy")); cp.title = this.t("copy");
+      cp.type = "button"; cp.innerHTML = icon("⧉"); cp.setAttribute("aria-label", this.t("copy")); cp.title = this.t("copy");
       cp.addEventListener("click", function () {
         var src = (opts.cites || []).map(function (c) { return "[" + c.n + "] " + c.title + " - " + c.url; });
         copyText(text + (src.length ? "\n\n" + self.t("sources") + ":\n" + src.join("\n") : "")).then(function () {
-          cp.textContent = "✓"; cp.setAttribute("aria-label", self.t("copied")); cp.title = self.t("copied");
-          setTimeout(function () { cp.textContent = "⧉"; cp.setAttribute("aria-label", self.t("copy")); cp.title = self.t("copy"); }, 1500);
+          cp.innerHTML = icon("✓"); cp.setAttribute("aria-label", self.t("copied")); cp.title = self.t("copied");
+          setTimeout(function () { cp.innerHTML = icon("⧉"); cp.setAttribute("aria-label", self.t("copy")); cp.title = self.t("copy"); }, 1500);
         }).catch(function () {});
       });
       tools.appendChild(cp);
@@ -583,8 +613,9 @@
         '<input id="' + id + '-a" name="amount" type="number" inputmode="decimal" min="100" step="any" required>' +
         '<label for="' + id + '-r">' + esc(S.rate) + "</label>" +
         '<input id="' + id + '-r" name="rate" type="number" inputmode="decimal" min="0.01" max="36" step="any" required>' +
-        (card.rate_hint ? '<button type="button" class="hint">' + esc(S.useRate.replace("{rate}", card.rate_hint.rate)) +
-          ' <a class="cite" href="#' + msgId + "-src-" + card.rate_hint.source + '">' + card.rate_hint.source + "</a></button>" : "") +
+        (card.rate_hint ? '<div class="hintrow"><button type="button" class="hint">' + esc(S.useRate.replace("{rate}", card.rate_hint.rate)) +
+          '</button><a class="cite" href="#' + msgId + "-src-" + card.rate_hint.source + '" aria-label="Source ' + card.rate_hint.source + '">' +
+          card.rate_hint.source + "</a></div>" : "") +
         '<label for="' + id + '-t">' + esc(S.tenure) + '</label><div class="row">' +
         '<input id="' + id + '-t" name="tenure" type="number" inputmode="decimal" min="1" step="any" required>' +
         '<select name="unit" aria-label="' + esc(S.tenure) + '"><option value="12">' + esc(S.years) + '</option><option value="1">' +
@@ -596,8 +627,7 @@
       if (card.months) { f.tenure.value = years ? card.months / 12 : card.months; f.unit.value = years ? "12" : "1"; }
       else f.unit.value = card.type === "fd" ? "1" : "12";
       var hint = box.querySelector(".hint");
-      if (hint) hint.addEventListener("click", function (e) {
-        if (e.target.closest(".cite")) return;
+      if (hint) hint.addEventListener("click", function () {
         f.rate.value = card.rate_hint.rate; f.rate.focus();
       });
       var out = box.querySelector(".out");

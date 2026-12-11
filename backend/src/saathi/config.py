@@ -88,6 +88,8 @@ class Settings(BaseSettings):
     public_keys: list[str] = ["pk_demo_123"]
     allowed_origins: list[str] = ["*"]
     rate_limit_per_min: int = 30
+    # "sqlite": one limit across all server processes; "memory": counted per process.
+    rate_limit_store: Literal["sqlite", "memory"] = "sqlite"
     session_ttl_s: int = 1800
     # Where follow-up context is kept. "sqlite" lets several server processes share conversations;
     # "memory" is per process (fine for one worker).

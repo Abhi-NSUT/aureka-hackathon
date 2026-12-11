@@ -140,6 +140,13 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
     updated_at  REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS chat_sessions_updated ON chat_sessions(updated_at);
+
+-- Rate-limit token buckets shared by all server processes; key is a hash of publishable key + client IP.
+CREATE TABLE IF NOT EXISTS rate_buckets (
+    key         TEXT PRIMARY KEY,
+    tokens      REAL NOT NULL,
+    updated_at  REAL NOT NULL
+);
 """
 
 

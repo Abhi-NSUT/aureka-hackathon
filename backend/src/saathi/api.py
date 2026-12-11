@@ -33,7 +33,7 @@ from .index.store import IndexStore
 from .ingest.pipeline import CrawlPipeline
 from .llm import make_llm
 from .answer import calc
-from .safety.ratelimit import RateLimiter
+from .safety.ratelimit import RateLimiter, SqliteRateLimiter
 
 log = logging.getLogger("saathi.api")
 STATIC = Path(__file__).parent / "static"
@@ -83,7 +83,8 @@ class Services:
         self.store = IndexStore(self.db, make_embedder(settings))
         self.pipeline = CrawlPipeline(settings, self.db, self.store)
         self.engine = AnswerEngine(settings, self.db, self.store, make_llm(settings))
-        self.limiter = RateLimiter(settings.rate_limit_per_min)
+        self.limiter = (SqliteRateLimiter(self.db, settings.rate_limit_per_min) if settings.rate_limit_store == "sqlite"
+                        else RateLimiter(settings.rate_limit_per_min))
         self.started = time.time()
         self.crawl_task: asyncio.Task | None = None
 

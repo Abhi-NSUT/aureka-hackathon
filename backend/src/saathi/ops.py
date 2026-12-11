@@ -42,6 +42,7 @@ def _summary(rows: list[dict], down: int, up: int, errors: int, limited: int) ->
         "errors": errors, "rate_limited": limited,
         "error_rate": _rate(errors, n + errors),
         "thumbs_up": up, "thumbs_down": down, "thumbs_down_rate": _rate(down, up + down),
+        "cached_rate": _rate(sum(1 for r in rows if r.get("cached")), n),
     }
 
 
@@ -51,7 +52,7 @@ def metrics(db: DB, hours: int = 24) -> dict[str, Any]:
     now = time.time()
     since = now - hours * 3600
     step = 3600 if hours <= 48 else 86400
-    rows = db.all("SELECT ts, lang, outcome, latency_ms, answer_id FROM chat_log WHERE ts >= ? ORDER BY ts LIMIT 200000",
+    rows = db.all("SELECT ts, lang, outcome, latency_ms, answer_id, cached FROM chat_log WHERE ts >= ? ORDER BY ts LIMIT 200000",
                   (since,))
     fb = db.all("SELECT f.ts, f.rating, c.lang FROM feedback f LEFT JOIN chat_log c ON c.answer_id = f.message_id "
                 "WHERE f.ts >= ?", (since,))

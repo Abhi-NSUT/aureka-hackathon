@@ -268,7 +268,8 @@
         kpi("no reliable answer", fmtPct(t.not_found_rate), t.not_found_rate > 0.2) +
         kpi("p95 answer time", t.p95_ms == null ? "-" : t.p95_ms + " ms", t.p95_ms > 3000) +
         kpi("server errors · rate-limited", t.errors + " · " + t.rate_limited, t.errors > 0) +
-        kpi("👎 share of feedback", fmtPct(t.thumbs_down_rate), t.thumbs_down_rate > 0.3);
+        kpi("👎 share of feedback", fmtPct(t.thumbs_down_rate), t.thumbs_down_rate > 0.3) +
+        kpi("answered from cache", fmtPct(t.cached_rate));
       $("chChatsT").textContent = "Answers per " + per;
       chart($("chChats"), m.series, m.step_s, function (b) { return b.chats; }, "col", function (v) { return fmtNum(Math.round(v)); });
       chart($("chP95"), m.series, m.step_s, function (b) { return b.p95_ms; }, "line", function (v) { return v == null ? "no answers" : fmtNum(Math.round(v)) + " ms"; });

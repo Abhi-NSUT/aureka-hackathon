@@ -92,9 +92,9 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [~] Horizontal scaling and load balancing. *`--workers` option; conversation memory is shared through SQLite, so any worker can answer a follow-up (4 workers, 120 concurrent conversations: 120/120 kept context vs 102/120 with per-process memory). The rate limit is shared the same way (4 workers, 60 quick requests from one client: 12 allowed vs 22 when counted per process), at about 5-10% throughput cost. Still single-machine: several machines would need a shared store such as DynamoDB or Redis.*
 - [x] Many users at once (load test: no errors at 200 concurrent users on one laptop)
 - [ ] Queue or publish/subscribe processing (SQS / EventBridge): designed only
-- [ ] Caching (semantic answer cache): designed only
+- [~] Caching. *Repeat-question cache: first questions of a conversation with the same wording and language are answered from SQLite (0.4 ms vs 3.3 ms offline; would skip the model call when one is on); a new index version makes it stale; follow-ups and messages with secrets are never cached; hit rate on the dashboard. Matching is by wording, not meaning: a semantic cache needs real embeddings.*
 - [x] Rate limiting, timeouts, retries (crawler retries with backoff; API timeout)
-- [~] Graceful failure. *Generic error handler and timeout messages; if the model fails or is rate-limited, the answer falls back to the offline extractive answer. No time limit on a slow model yet.*
+- [x] Graceful failure. *Generic error handler; if the model fails, is rate-limited or is slow, the answer falls back to the offline extractive answer. Model calls share an 8-second budget per answer (`answer_deadline_s`), retries included.*
 - [~] Monitoring, alerting, operational dashboards. *Operations dashboard in the admin console (traffic, p95 latency, unanswered share, server errors, rate-limit refusals, 👎 share; 24 h / 7 days; by language) and a Prometheus `/metrics` endpoint. No alerting and no CloudWatch yet.*
 - [~] Logging. *Chat, crawl, server-error and rate-limit logs in SQLite (no message text); no centralised logging.*
 - [ ] Cost monitoring and measured cost per interaction (estimate only, in the deck)
@@ -186,7 +186,7 @@ Ordered by how much each closes a gap the judges score.
    `/metrics` endpoint that Prometheus or CloudWatch could read later.
 2. ~~**Content-gap report**~~ (done) The questions customers ask that the website cannot answer,
    grouped by topic and masked, so the bank sees which pages to write or fix.
-3. **Answer cache and an answer deadline** (Task 6: caching, graceful failure). Repeated questions
+3. ~~**Answer cache and an answer deadline**~~ (done) Repeated questions
    answered from a cache that is cleared whenever a new index goes live; a slow model is cut off after a
    few seconds and the offline answer is shown instead.
 4. **"Checked on" dates on source cards** (trust, outdated content). Each source shows when the page was

@@ -36,7 +36,7 @@ def test_dashboard_counts_outcomes_languages_and_feedback(client):
     client.post("/v1/feedback", headers=KEY, json={"session_id": "s", "message_id": a["id"], "rating": -1})
     m = client.get("/admin/v1/metrics?hours=24", headers=ADMIN).json()
     t = m["totals"]
-    assert t["chats"] == 3 and t["thumbs_down"] == 1 and t["p95_ms"] is not None
+    assert t["chats"] == 3 and t["thumbs_down"] == 1 and t["p95_ms"] is not None and t["cached_rate"] == 0
     assert t["not_found_rate"] == pytest.approx(1 / 3, abs=0.01)
     langs = {r["lang"]: r for r in m["by_lang"]}
     assert set(langs) == {"en", "hi"} and langs["en"]["thumbs_down_rate"] == 1.0  # feedback joined to its answer

@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     ]
     refresh_hour_ist: int = 2  # nightly refresh time; -1 disables the scheduler
     stale_after_days: int = 365
+    # A source page not re-fetched for this long is shown as overdue (the refresh runs every 24 hours).
+    source_check_warn_hours: int = 48
 
     # Retrieval and answering
     chunk_words: int = 220

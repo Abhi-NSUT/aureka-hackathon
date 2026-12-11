@@ -60,6 +60,8 @@ class Citation:
     title: str
     section: str
     snippet: str
+    checked_at: float | None = None  # when the page was last fetched
+    overdue: bool = False            # not re-checked within source_check_warn_hours
 
 
 @dataclass
@@ -223,6 +225,7 @@ class AnswerEngine:
         state: dict = {}  # the conversation, once loaded, is saved back when the answer is ready
 
         def done(ans: Answer) -> Answer:
+            self._date_citations(ans.citations)
             if "turns" in state:
                 self.sessions.save(session_id, state["turns"])
             ans.latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -382,6 +385,18 @@ class AnswerEngine:
         if cache_key:
             self._cache_put(cache_key, ans, turn)
         return done(ans)
+
+    def _date_citations(self, cites: list[Citation]) -> None:
+        """Stamp each source with when its page was last fetched (current even for cached answers)."""
+        if not cites:
+            return
+        urls = list({c.url for c in cites})
+        rows = self.db.all(f"SELECT url, last_fetched FROM pages WHERE url IN ({','.join('?' * len(urls))})", tuple(urls))
+        fetched = {r["url"]: r["last_fetched"] for r in rows}
+        limit = time.time() - self.s.source_check_warn_hours * 3600
+        for c in cites:
+            c.checked_at = fetched.get(c.url)
+            c.overdue = c.checked_at is not None and c.checked_at < limit
 
     # ------------------------------------------------------------------ repeat-question cache
     def _cache_key(self, masked_text: str, lang: str) -> str:

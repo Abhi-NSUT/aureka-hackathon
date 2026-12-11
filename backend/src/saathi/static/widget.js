@@ -25,19 +25,19 @@
     en: { title: "AU Saathi", placeholder: "Ask a question…", send: "Send",
           open: "Open assistant", close: "Close assistant", mic: "Speak your question", listening: "Listening…",
           sources: "Sources", helpful: "Helpful", notHelpful: "Not helpful", thanks: "Thanks for the feedback",
-          speak: "Read aloud", copy: "Copy answer", copied: "Copied", newChat: "New chat", journeys: "Popular topics", tryAsking: "Try asking",
+          speak: "Read aloud", checked: "Checked {date}", overdue: "Not re-checked since {date}", copy: "Copy answer", copied: "Copied", newChat: "New chat", journeys: "Popular topics", tryAsking: "Try asking",
           greeting: "Hi! I answer questions using the bank's official website and show you the source of every answer. I never ask for OTPs, PINs or passwords.",
           error: "Sorry, something went wrong. Please try again.", disclaimer: "Answers come from the bank's website. General information, not financial advice." },
     hinglish: { title: "AU Saathi", placeholder: "Apna sawaal poochiye…", send: "Bhejein",
           open: "Assistant kholein", close: "Band karein", mic: "Bol kar poochiye", listening: "Sun raha hoon…",
           sources: "Sources", helpful: "Madadgar", notHelpful: "Madadgar nahi", thanks: "Feedback ke liye dhanyavaad",
-          speak: "Sunein", copy: "Jawab copy karein", copied: "Copy ho gaya", newChat: "Nayi baatcheet", journeys: "Lokpriya vishay", tryAsking: "Yeh poochiye",
+          speak: "Sunein", checked: "{date} ko check kiya", overdue: "{date} ke baad dobara check nahi hua", copy: "Jawab copy karein", copied: "Copy ho gaya", newChat: "Nayi baatcheet", journeys: "Lokpriya vishay", tryAsking: "Yeh poochiye",
           greeting: "Namaste! Main bank ki official website se jawab deta hoon aur har jawab ka source dikhata hoon. Main kabhi OTP, PIN ya password nahi maangta.",
           error: "Maaf kijiye, kuch gadbad hui. Dobara koshish karein.", disclaimer: "Jawab bank ki website se hain. Yeh general jaankari hai, financial salah nahi." },
     hi: { title: "AU साथी", placeholder: "अपना सवाल पूछें…", send: "भेजें",
           open: "सहायक खोलें", close: "बंद करें", mic: "बोलकर पूछें", listening: "सुन रहा हूँ…",
           sources: "स्रोत", helpful: "उपयोगी", notHelpful: "उपयोगी नहीं", thanks: "प्रतिक्रिया के लिए धन्यवाद",
-          speak: "सुनें", copy: "जवाब कॉपी करें", copied: "कॉपी हो गया", newChat: "नई बातचीत", journeys: "लोकप्रिय विषय", tryAsking: "यह पूछें",
+          speak: "सुनें", checked: "{date} को जाँचा गया", overdue: "{date} के बाद दोबारा नहीं जाँचा गया", copy: "जवाब कॉपी करें", copied: "कॉपी हो गया", newChat: "नई बातचीत", journeys: "लोकप्रिय विषय", tryAsking: "यह पूछें",
           greeting: "नमस्ते! मैं बैंक की आधिकारिक वेबसाइट से जवाब देता हूँ और हर जवाब का स्रोत दिखाता हूँ। मैं कभी OTP, PIN या पासवर्ड नहीं माँगता।",
           error: "क्षमा करें, कुछ गड़बड़ हुई। फिर से प्रयास करें।", disclaimer: "जवाब बैंक की वेबसाइट से हैं। यह सामान्य जानकारी है, वित्तीय सलाह नहीं।" }
   };
@@ -87,6 +87,7 @@
     ".src{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);text-decoration:none;font-size:13px}",
     ".src:hover{border-color:var(--brand)}",
     ".src b{color:var(--brand)}",
+    ".src .checked{display:block;font-style:normal;font-size:11px;color:var(--muted)}.src .checked.overdue{color:#9A3412;font-weight:600}.src .checked span{display:inline;max-width:none}",
     ".src span{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:300px}",
     ".tbl{overflow-x:auto;margin:6px 0 4px;border:1px solid var(--line);border-radius:10px;background:#fff}",
     ".tbl table{border-collapse:collapse;width:100%;font-size:13px}",
@@ -211,6 +212,14 @@
     });
     var L = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2];
     return 1.05 / (L + 0.05) >= 4.5;
+  }
+
+  // "Checked 12 Dec" under a source; amber "Not re-checked since ..." when the refresh is overdue.
+  function checkedLine(c, w) {
+    if (!c.checked_at) return "";
+    var d = new Date(c.checked_at * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+    return c.overdue ? '<em class="checked overdue"><span aria-hidden="true">⚠ </span>' + esc(w.t("overdue").replace("{date}", d)) + "</em>"
+                     : '<em class="checked">' + esc(w.t("checked").replace("{date}", d)) + "</em>";
   }
 
   function icon(ch) { return '<span aria-hidden="true">' + ch + "</span>"; }  // the button carries the label
@@ -533,12 +542,13 @@
 
     renderSources(bubble, cites, msgId) {
       if (!cites || !cites.length) return;
+      var self = this;
       var box = document.createElement("div");
       box.className = "sources";
       box.innerHTML = '<div class="sources-title">' + esc(this.t("sources")) + "</div>" + cites.map(function (c) {
         return '<a class="src" id="' + msgId + "-src-" + c.n + '" href="' + esc(safeUrl(c.url)) + '" target="_blank" rel="noopener">' +
           "<b>[" + c.n + "]</b><div>" + esc(c.title) + (sectionLabel(c) ? " · " + esc(sectionLabel(c)) : "") +
-          "<span>" + esc(c.url) + "</span></div></a>";
+          "<span>" + esc(c.url) + "</span>" + checkedLine(c, self) + "</div></a>";
       }).join("");
       bubble.appendChild(box);
       this.scroll();

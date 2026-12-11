@@ -72,3 +72,12 @@ def test_connector_respects_the_deadline_across_retries():
         llm.complete("s", [{"role": "user", "content": "q"}], deadline=time.monotonic() + 2.0)
     assert time.monotonic() - t0 < 2.5 and len(calls) <= 2                    # stopped retrying at the deadline
     assert calls[0]["read"] <= 2.0                                           # each request capped by time left
+
+
+def test_sources_carry_when_they_were_checked(settings, db, demo_store):
+    e = AnswerEngine(settings, db, demo_store)
+    a = e.answer("k1", "What is the personal loan interest rate?")
+    assert a.citations and all(c.checked_at and not c.overdue for c in a.citations)
+    db.execute("UPDATE pages SET last_fetched = ?", (time.time() - 3 * 86400,))   # refresh stopped 3 days ago
+    b = e.answer("k2", "What is the personal loan interest rate?")             # cached, but dated afresh
+    assert b.cached and all(c.overdue for c in b.citations)

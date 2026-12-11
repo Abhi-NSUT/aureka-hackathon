@@ -34,7 +34,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] Select the most relevant content (hybrid keyword + vector search, combined ranking)
 - [x] Questions that need several pages (answers can cite several pages)
 - [~] Accurate, easy-to-understand answers. *Offline mode quotes the source text. Rephrased answers work through free models (Groq, Gemini, OpenRouter `:free`, local Ollama) or Claude, but have not yet been run against a real model or benchmarked.*
-- [x] Source links or citations on every answer
+- [x] Source links or citations on every answer, each with the date its page was last checked (amber "not re-checked since …" when the daily refresh is overdue)
 - [x] Keep context across follow-up questions (session memory, follow-up rewriting)
 - [x] Clearly say when an answer can't be found reliably
 - [x] Never invent rates, charges or policies (number verifier against cited pages; 0% unsupported claims on the benchmark)
@@ -189,7 +189,7 @@ Ordered by how much each closes a gap the judges score.
 3. ~~**Answer cache and an answer deadline**~~ (done) Repeated questions
    answered from a cache that is cleared whenever a new index goes live; a slow model is cut off after a
    few seconds and the offline answer is shown instead.
-4. **"Checked on" dates on source cards** (trust, outdated content). Each source shows when the page was
+4. ~~**"Checked on" dates on source cards**~~ (done) Each source shows when the page was
    last fetched, and the answer warns if it is older than the refresh window.
 5. **Docker build tested and a `docker compose` setup** (Task 6: containerised, dev/test/prod). Docker is
    installed on this machine; the Dockerfile has never been built.

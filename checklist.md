@@ -83,7 +83,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] API versioning (`/v1`, `/admin/v1`)
 - [x] Rollback (index versions and config versions)
 - [x] Controlled mechanism for config and content updates (admin-only, versioned)
-- [ ] Approval step (second person) and canary release for config changes, as described in the deck
+- [x] Approval step (second person) and canary release for config changes: named admins; a change waits for a different admin's approval, goes to a chosen share of visitors (sticky per visitor), then is promoted or rolled back; settings validated (known keys, readable colours); full audit of who proposed, approved and promoted
 
 ## Task 6: Production cloud architecture and operations (Good to have)
 
@@ -177,7 +177,7 @@ Also required:
 5. ~~Richer demo corpus~~ (done: 17 pages)
 6. Larger benchmark: 179 of ~320 questions done; the rest best written by people outside the team (held-out).
 7. ~~Sessions in SQLite so several server workers share them~~ (done)
-8. Approval step (second admin) and canary release for config changes.
+8. ~~Approval step (second admin) and canary release for config changes~~ (done)
 9. ~~Accessibility pass, minify, measure page impact~~ (done; real screen-reader testing still open)
 
 **Waiting on someone else**

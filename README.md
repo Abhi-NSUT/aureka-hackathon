@@ -26,7 +26,10 @@ uv run saathi serve --port 8000           # API + widget + admin console
 ```
 
 - Demo website with the widget: http://127.0.0.1:8000/
-- Admin console: http://127.0.0.1:8000/admin (token: `SAATHI_ADMIN_TOKEN`, default `dev-admin-token` for local use)
+- Admin console: http://127.0.0.1:8000/admin (token: `SAATHI_ADMIN_TOKEN`, default `dev-admin-token` for local use).
+  With named admins (`SAATHI_ADMIN_USERS='{"asha": "<token>", "ravi": "<token>"}'`), a widget settings change
+  needs approval from a different admin, is shown first to a share of visitors (`config_canary_percent`,
+  default 10%), and is then promoted to everyone or rolled back.
 - API docs (OpenAPI): http://127.0.0.1:8000/docs
 - Tests: `uv run pytest`, benchmark: `uv run python eval/run_eval.py`
 

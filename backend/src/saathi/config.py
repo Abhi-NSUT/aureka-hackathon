@@ -46,7 +46,7 @@ class Settings(BaseSettings):
         r"/blog/tag/",
         r"\.(jpg|jpeg|png|gif|svg|webp|zip|mp4)$",
     ]
-    user_agent: str = "SaathiPrototypeBot/0.1 (hackathon prototype; respects robots.txt)"
+    user_agent: str = "AUSaathiBot/0.1 (hackathon prototype; respects robots.txt)"
     crawl_concurrency: int = 2
     crawl_delay_s: float = 1.0
     request_timeout_s: float = 20.0

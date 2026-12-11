@@ -25,6 +25,7 @@ from ..index.store import Hit, IndexStore, _doc_tokens
 from ..lang import META_WORDS, STOPWORDS, detect_language, normalize_query
 from ..llm import LLM
 from ..safety.injection import REFUSAL, check_input
+from ..safety.moderation import SELF_HARM
 from ..safety.output import verify_answer
 from ..safety.pii import SECRET_WARNING, mask
 from . import calc
@@ -203,11 +204,12 @@ def _plausible_typo(typed: str, corrected: str) -> bool:
 
 
 class AnswerEngine:
-    def __init__(self, settings: Settings, db: DB, store: IndexStore, llm: LLM | None = None):
+    def __init__(self, settings: Settings, db: DB, store: IndexStore, llm: LLM | None = None, moderator=None):
         self.s = settings
         self.db = db
         self.store = store
         self.llm = llm
+        self.moderator = moderator  # optional OpenAI moderation check (saathi.safety.moderation)
         self.sessions = (SqliteSessions(db, settings.session_ttl_s) if settings.session_store == "sqlite"
                          else Sessions(settings.session_ttl_s))
         self._catalog: tuple[int | None, dict[str, set[str]]] = (None, {})
@@ -240,6 +242,13 @@ class AnswerEngine:
         inj = check_input(text)
         if inj.blocked:
             return done(Answer(aid, REFUSAL[lang], [], "attack", lang, "blocked", 0.0, self._default_suggestions(lang), warnings))
+        if self.moderator is not None:
+            flagged = self.moderator.check(text)  # masked text only: card numbers and OTPs never leave
+            if flagged & SELF_HARM:
+                return done(Answer(aid, t("self_harm", lang), [], "moderated", lang, "blocked", 0.0, [], warnings))
+            if flagged:
+                return done(Answer(aid, t("moderated", lang), [], "moderated", lang, "blocked", 0.0,
+                                   self._default_suggestions(lang), warnings))
 
         if not pii.has_secret:
             turns = state["turns"] = self.sessions.get(session_id)

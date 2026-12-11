@@ -118,9 +118,27 @@ Set in `backend/.env` (see `.env.example`):
 
 | Setting | Default | Paid option |
 |---|---|---|
-| `SAATHI_LLM_PROVIDER` | `offline` (extractive answers); free: `groq`, `gemini`, `openrouter`, `ollama` | `bedrock` (Claude Sonnet answers, Haiku query rewriting) or `anthropic` |
-| `SAATHI_EMBED_PROVIDER` | `local` (hashed character n-grams) | `bedrock` (Titan Text Embeddings v2) |
+| `SAATHI_LLM_PROVIDER` | `offline` (extractive answers); free: `groq`, `gemini`, `openrouter`, `ollama` | `openai` (`gpt-6-luna` by default), `bedrock` (Claude) or `anthropic` |
+| `SAATHI_EMBED_PROVIDER` | `local` (hashed character n-grams) | `openai` (`text-embedding-3-small`, 512 dimensions) or `bedrock` (Titan v2) |
+| `SAATHI_MODERATION_PROVIDER` | `none` | `openai` (`omni-moderation-latest`, free with an OpenAI key) |
 | `SAATHI_ALLOW_PAID_CALLS` | `false` | must be `true` before any paid provider will start |
+
+### OpenAI (when the team's credits arrive)
+
+```bash
+# backend/.env (gitignored)
+SAATHI_ALLOW_PAID_CALLS=true
+SAATHI_OPENAI_API_KEY=sk-...          # or OPENAI_API_KEY
+SAATHI_LLM_PROVIDER=openai            # rephrased answers in English, Hindi, Hinglish
+SAATHI_EMBED_PROVIDER=openai          # retrieval by meaning; rebuild the index after switching
+SAATHI_MODERATION_PROVIDER=openai     # extra harm check; free
+```
+
+- Run `uv run saathi llm-check` first. Override `SAATHI_LLM_MODEL` if the default model is not on your account.
+- Only masked text is sent: card numbers, OTPs and account numbers are removed before any OpenAI call.
+- Moderation adds harm categories the local checks don't cover. A self-harm message gets the Tele-MANAS helpline (14416).
+  If moderation is down or slow (2 s limit), the chat carries on: the local checks have already run.
+- The model shares the 8-second answer budget, and the repeat-question cache avoids paying twice for the same question.
 
 ### Free models for development
 

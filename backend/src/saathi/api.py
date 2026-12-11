@@ -32,6 +32,7 @@ from .config_flow import ConfigFlow, FlowError
 from . import ops
 from .db import DB
 from .index.embeddings import make_embedder
+from .safety.moderation import make_moderator
 from .index.store import IndexStore
 from .ingest.pipeline import CrawlPipeline
 from .llm import make_llm
@@ -90,7 +91,7 @@ class Services:
         self.db = DB(settings.db_path)
         self.store = IndexStore(self.db, make_embedder(settings))
         self.pipeline = CrawlPipeline(settings, self.db, self.store)
-        self.engine = AnswerEngine(settings, self.db, self.store, make_llm(settings))
+        self.engine = AnswerEngine(settings, self.db, self.store, make_llm(settings), make_moderator(settings))
         self.limiter = (SqliteRateLimiter(self.db, settings.rate_limit_per_min) if settings.rate_limit_store == "sqlite"
                         else RateLimiter(settings.rate_limit_per_min))
         self.admins = ({"admin": settings.admin_token} if settings.admin_token else {}) | settings.admin_users

@@ -112,7 +112,11 @@ PRESETS: dict[str, Preset] = {
     "openrouter": Preset("https://openrouter.ai/api/v1", "openai/gpt-oss-120b:free", "OPENROUTER_API_KEY",
                          "https://openrouter.ai/settings/keys"),
     "ollama": Preset("http://localhost:11434/v1", "qwen2.5:7b"),
+    # Paid (uses the team's OpenAI credits): needs SAATHI_ALLOW_PAID_CALLS=true.
+    "openai": Preset("https://api.openai.com/v1", "gpt-6-luna", "OPENAI_API_KEY",
+                     "https://platform.openai.com/api-keys"),
 }
+PAID_PRESETS = {"openai"}
 
 THINK_RX = re.compile(r"<think>.*?</think>\s*", re.S)  # some open models put their reasoning in the reply
 
@@ -145,7 +149,13 @@ class OpenAICompatLLM:
             "max_tokens": max_tokens,
             "temperature": 0.2,  # factual answers: little variation
         }
-        if "gpt-oss" in model:
+        if self.name == "openai":
+            # OpenAI's current models are reasoning models: they take max_completion_tokens (which also
+            # covers their thinking) and only the default temperature.
+            del body["max_tokens"], body["temperature"]
+            body["max_completion_tokens"] = max_tokens + 1024
+            body["reasoning_effort"] = "low"
+        elif "gpt-oss" in model:
             # reasoning models spend tokens thinking before they answer: keep that short
             body["reasoning_effort"] = "low"
             body["max_tokens"] = max_tokens + 1024
@@ -209,6 +219,9 @@ def make_openai_compat(settings: Settings, transport: httpx.BaseTransport | None
     if not base_url or not model:
         raise RuntimeError(f"LLM provider '{provider}' needs SAATHI_LLM_BASE_URL and SAATHI_LLM_MODEL.")
     key = settings.llm_api_key.get_secret_value() or (os.environ.get(preset.key_env, "") if preset.key_env else "")
+    if provider == "openai":
+        key = key or settings.openai_key()
+        settings.require_paid(f"OpenAI model '{model}'")
 
     if provider == "openai_compat" and not _is_local(base_url):
         settings.require_paid(f"OpenAI-compatible endpoint {urlsplit(base_url).hostname}")

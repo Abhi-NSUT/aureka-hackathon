@@ -86,7 +86,9 @@ class Settings(BaseSettings):
     min_confidence: float = 0.35
 
     # API
-    admin_token: str = "dev-admin-token"  # the "admin" account
+    admin_token: str = "dev-admin-token"  # the "admin" account; `saathi serve` refuses it on a public address
+    # Folder of saved pages to index on first start when no index exists yet (the Docker image sets the demo site).
+    seed_dir: Path | None = None
     # Named admin accounts, name -> token, e.g. SAATHI_ADMIN_USERS='{"asha": "...", "ravi": "..."}'.
     # With two or more admins, a config change needs approval from an admin other than its author.
     admin_users: dict[str, str] = {}

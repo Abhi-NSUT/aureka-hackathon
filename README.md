@@ -180,4 +180,13 @@ backend/
 widget/              npm wrapper for the <saathi-chat> web component
 ```
 
-The Dockerfile has not been build-tested yet; Docker wasn't running on the development machine.
+### Run with Docker
+
+```bash
+echo "SAATHI_ADMIN_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')" >> backend/.env
+docker compose up --build        # http://localhost:8000 (demo page), /admin (admin console)
+```
+
+- On first start the container indexes the bundled demo site; data is kept in the `saathi-data` volume, so restarts do not re-import.
+- It refuses to start on a public address with the default admin token, runs as a non-root user and has a health check on `/healthz`.
+- `PORT`, `HOST` and `SAATHI_WORKERS` (default 2) can be set by the host. The image is about 480 MB (two-stage build; Python, numpy and the model SDKs make up most of it).

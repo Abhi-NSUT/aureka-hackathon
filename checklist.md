@@ -101,7 +101,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [ ] Separate dev / test / prod environments
 - [~] Secure credentials and configuration. *Settings come from env / `.env` (gitignored); Secrets Manager not used.*
 - [ ] High availability and disaster recovery
-- [~] Containerised. *Dockerfile written but not build-tested.*
+- [x] Containerised. *Two-stage Docker image (~480 MB) built and tested: indexes the demo site on first start, keeps data in a volume across restarts, non-root, health check, refuses the default admin token on a public address. `docker compose up --build` runs it locally.*
 - [x] CI (GitHub Actions runs the tests and the benchmark)
 
 ---
@@ -191,8 +191,7 @@ Ordered by how much each closes a gap the judges score.
    few seconds and the offline answer is shown instead.
 4. ~~**"Checked on" dates on source cards**~~ (done) Each source shows when the page was
    last fetched, and the answer warns if it is older than the refresh window.
-5. **Docker build tested and a `docker compose` setup** (Task 6: containerised, dev/test/prod). Docker is
-   installed on this machine; the Dockerfile has never been built.
+5. ~~**Docker build tested and a `docker compose` setup**~~ (done)
 6. **Backup and restore command** (Task 6: disaster recovery). `saathi backup` / `saathi restore` with a
    consistent SQLite snapshot, and a restore drill.
 7. **Feedback review queue** (quality loop). 👎 answers listed for an admin to inspect, with the

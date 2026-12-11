@@ -1,0 +1,16 @@
+# Local run of the whole prototype in Docker:  docker compose up --build   ->  http://localhost:8000
+# Put SAATHI_ADMIN_TOKEN (and any other settings) in backend/.env first; see backend/.env.example.
+# Without it the server refuses to start (it will not expose the default admin token).
+services:
+  saathi:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: backend/.env
+        required: false
+    volumes:
+      - saathi-data:/data
+    restart: unless-stopped
+volumes:
+  saathi-data:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -20,8 +21,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="saathi", description="AU Saathi prototype")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="run the API, widget and admin console")
-    s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
+    s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))  # hosts often set PORT
     s.add_argument("--workers", type=int, default=1, help="worker processes (use >1 for load)")
     i = sub.add_parser("import", help="index hand-saved HTML/PDF pages from a folder")
     i.add_argument("path", type=Path)
@@ -55,6 +56,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "serve":
         import uvicorn
 
+        from .config import get_settings
+
+        settings = get_settings()
+        public = args.host not in ("127.0.0.1", "localhost", "::1")
+        if public and settings.admin_token == "dev-admin-token" and not settings.admin_users:
+            print("Refusing to serve on a public address with the default admin token. "
+                  "Set SAATHI_ADMIN_TOKEN (or SAATHI_ADMIN_USERS) to a secret value.", file=sys.stderr)
+            return 2
+        if settings.seed_dir:
+            svc = _services()
+            if svc.db.live_version() is None:  # first start: index the bundled pages once, before workers start
+                run_id = svc.pipeline.import_dir(settings.seed_dir)
+                run = svc.db.one("SELECT status, changed, index_version FROM crawl_runs WHERE id=?", (run_id,)) or {}
+                print(f"Indexed {settings.seed_dir} on first start: {run}", flush=True)
         uvicorn.run("saathi.api:create_app", factory=True, host=args.host, port=args.port,
                     workers=args.workers, log_level="warning")
         return 0

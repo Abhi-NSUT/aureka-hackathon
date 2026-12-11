@@ -48,6 +48,16 @@
   .cfg .wide { grid-column: 1 / -1; }
   .st-pending, .st-canary { color: var(--accent); font-weight: 700; }
   .st-rejected, .st-rolled_back { color: var(--bad); font-weight: 700; }
+  .ops-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ops-head h2 { flex: 1; margin: 0; }
+  .seg button { background: #fff; color: var(--brand); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 13px; }
+  .seg button[aria-pressed=true] { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 4px; }
+  .chart h3 { font-size: 13px; margin: 0 0 4px; color: var(--ink); font-weight: 600; }
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart .tick { font-size: 10px; fill: var(--muted); }
+  .tip { position: fixed; pointer-events: none; background: var(--deep); color: #fff; font-size: 12px; padding: 6px 8px; border-radius: 8px; z-index: 10; }
+  details summary { cursor: pointer; font-size: 13px; color: var(--brand); margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -77,11 +87,25 @@
 
   <div class="kpis" id="kpis"></div>
 
+  <div class="panel" style="margin-bottom:16px">
+    <div class="ops-head"><h2>Operations</h2>
+      <span class="seg" role="group" aria-label="Time window"><button data-hours="24" aria-pressed="true">24 hours</button> <button data-hours="168" aria-pressed="false">7 days</button></span>
+    </div>
+    <div class="kpis" id="opsKpis"></div>
+    <div class="charts">
+      <div class="chart"><h3 id="chChatsT">Answers per hour</h3><svg id="chChats" role="img" aria-labelledby="chChatsT"></svg></div>
+      <div class="chart"><h3 id="chP95T">Slowest 5% of answers (p95, ms)</h3><svg id="chP95" role="img" aria-labelledby="chP95T"></svg></div>
+      <div class="chart"><h3 id="chGapT">Questions without a reliable answer (%)</h3><svg id="chGap" role="img" aria-labelledby="chGapT"></svg></div>
+    </div>
+    <details><summary>Figures as a table, by language and over time</summary><table id="opsLang"></table><table id="opsSeries" style="margin-top:10px"></table></details>
+  </div>
+  <div class="tip" id="tip" hidden></div>
   <div class="grid">
     <div class="panel"><h2>Crawl runs</h2><table id="runs"></table></div>
     <div class="panel"><h2>Errors in selected run</h2><p class="muted" id="errHint">Click a run to see its failed, blocked and excluded URLs.</p><table id="errors"></table></div>
     <div class="panel"><h2>Conflicting facts</h2><table id="conflicts"></table></div>
     <div class="panel"><h2>Possibly outdated statements</h2><p class="muted">Dates the pages state about themselves: expired offers, old "last updated" dates, past financial years.</p><table id="outdated"></table></div>
+    <div class="panel"><h2>Content gaps</h2><p class="muted" id="gapHint">Questions the website could not answer reliably, grouped by their keywords. Only masked keywords are kept, never what customers typed.</p><table id="gaps"></table></div>
     <div class="panel"><h2>Index versions</h2><table id="versions"></table></div>
   </div>
   <div class="panel" style="margin-top:16px">
@@ -178,22 +202,126 @@
       .catch(function (e) { say(e.message); });
   });
 
+  // ---------------------------------------------------------------- operations
+  var opsHours = 24, BRAND = "#5B2A86";
+  function fmtNum(n) { return n == null ? "-" : n >= 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "K" : n.toLocaleString("en-IN"); }
+  function fmtPct(r) { return r == null ? "-" : (r * 100).toFixed(r < 0.1 ? 1 : 0) + "%"; }
+  function niceMax(v) { if (!v) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].map(function (m) { return m * p; }).filter(function (x) { return x >= v; })[0]; }
+  function label(t, step) {
+    var d = new Date(t * 1000);
+    return step >= 86400 ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })
+                         : d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+  }
+  // One measure per chart: columns or a 2px line, one hairline axis, hover tooltip per bucket.
+  function chart(svg, series, step, value, kind, fmt) {
+    var W = 360, H = 150, L = 38, R = 8, T = 10, B = 22, iw = W - L - R, ih = H - T - B;
+    var vals = series.map(value), max = niceMax(Math.max.apply(null, vals.map(function (v) { return v || 0; })));
+    var band = iw / series.length, x = function (i) { return L + band * i + band / 2; }, y = function (v) { return T + ih - (v / max) * ih; };
+    var out = "";
+    [0, max / 2, max].forEach(function (v) {
+      out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#ECE6F3" stroke-width="1"/>' +
+             '<text class="tick" x="' + (L - 6) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + esc(fmt(v, true)) + "</text>";
+    });
+    [0, Math.floor(series.length / 2), series.length - 1].forEach(function (i) {
+      out += '<text class="tick" x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(label(series[i].t, step)) + "</text>";
+    });
+    if (kind === "col") {
+      var w = Math.max(1, Math.min(24, band - 2));
+      vals.forEach(function (v, i) {
+        if (!v) return;
+        var h = Math.max(1, (v / max) * ih), x0 = x(i) - w / 2, y0 = T + ih - h, r = Math.min(4, w / 2, h);
+        out += '<path fill="' + BRAND + '" d="M' + x0 + "," + (T + ih) + "V" + (y0 + r) + "Q" + x0 + "," + y0 + " " + (x0 + r) + "," + y0 +
+               "H" + (x0 + w - r) + "Q" + (x0 + w) + "," + y0 + " " + (x0 + w) + "," + (y0 + r) + "V" + (T + ih) + 'Z"/>';
+      });
+    } else {
+      var d = "", pen = false, last = null;  // a bucket with no answers breaks the line
+      vals.forEach(function (v, i) {
+        if (v == null) { pen = false; return; }
+        d += (pen ? "L" : "M") + x(i) + "," + y(v); pen = true; last = i;
+      });
+      out += '<path d="' + d + '" fill="none" stroke="' + BRAND + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+      vals.forEach(function (v, i) {  // lone points (no neighbours) still need a mark
+        var lone = v != null && vals[i - 1] == null && vals[i + 1] == null;
+        if (lone || i === last) out += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="4" fill="' + BRAND + '" stroke="#fff" stroke-width="2"/>';
+      });
+    }
+    series.forEach(function (b, i) {
+      out += '<rect data-i="' + i + '" x="' + (L + band * i) + '" y="' + T + '" width="' + band + '" height="' + ih + '" fill="transparent"/>';
+    });
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.innerHTML = out;
+    var tip = $("tip");
+    Array.prototype.forEach.call(svg.querySelectorAll("rect[data-i]"), function (r) {
+      r.addEventListener("mousemove", function (e) {
+        var b = series[+r.getAttribute("data-i")];
+        tip.textContent = label(b.t, step) + (step >= 86400 ? "" : " IST") + ": " + fmt(value(b));
+        tip.hidden = false; tip.style.left = (e.clientX + 12) + "px"; tip.style.top = (e.clientY - 30) + "px";
+      });
+      r.addEventListener("mouseleave", function () { tip.hidden = true; });
+    });
+  }
+  function loadOps() {
+    api("/admin/v1/metrics?hours=" + opsHours).then(function (m) {
+      var t = m.totals, per = opsHours <= 48 ? "hour" : "day";
+      $("opsKpis").innerHTML = kpi("answers (" + (opsHours <= 48 ? "24 h" : "7 days") + ")", fmtNum(t.chats)) +
+        kpi("answered", fmtPct(t.answered_rate)) +
+        kpi("no reliable answer", fmtPct(t.not_found_rate), t.not_found_rate > 0.2) +
+        kpi("p95 answer time", t.p95_ms == null ? "-" : t.p95_ms + " ms", t.p95_ms > 3000) +
+        kpi("server errors · rate-limited", t.errors + " · " + t.rate_limited, t.errors > 0) +
+        kpi("👎 share of feedback", fmtPct(t.thumbs_down_rate), t.thumbs_down_rate > 0.3);
+      $("chChatsT").textContent = "Answers per " + per;
+      chart($("chChats"), m.series, m.step_s, function (b) { return b.chats; }, "col", function (v) { return fmtNum(Math.round(v)); });
+      chart($("chP95"), m.series, m.step_s, function (b) { return b.p95_ms; }, "line", function (v) { return v == null ? "no answers" : fmtNum(Math.round(v)) + " ms"; });
+      chart($("chGap"), m.series, m.step_s, function (b) { return b.not_found_rate == null ? null : b.not_found_rate * 100; }, "line",
+            function (v) { return v == null ? "no answers" : Math.round(v) + "%"; });
+      $("opsLang").innerHTML = "<tr><th>Language</th><th>Answers</th><th>No reliable answer</th><th>p95</th><th>👎 share</th></tr>" +
+        (m.by_lang.length ? m.by_lang.map(function (l) {
+          return "<tr><td>" + esc({ en: "English", hi: "Hindi", hinglish: "Hinglish" }[l.lang] || l.lang) + "</td><td>" + fmtNum(l.chats) + "</td><td>" +
+            fmtPct(l.not_found_rate) + "</td><td>" + (l.p95_ms == null ? "-" : l.p95_ms + " ms") + "</td><td>" + fmtPct(l.thumbs_down_rate) + "</td></tr>";
+        }).join("") : '<tr><td class="muted" colspan="5">No answers in this window.</td></tr>');
+      $("opsSeries").innerHTML = "<tr><th>" + (per === "hour" ? "Hour (IST)" : "Day") + "</th><th>Answers</th><th>p95</th><th>No reliable answer</th><th>Errors</th><th>Rate-limited</th></tr>" +
+        m.series.filter(function (b) { return b.chats || b.errors || b.rate_limited; }).map(function (b) {
+          return "<tr><td>" + esc(label(b.t, m.step_s)) + "</td><td>" + b.chats + "</td><td>" + (b.p95_ms == null ? "-" : b.p95_ms + " ms") + "</td><td>" +
+            fmtPct(b.not_found_rate) + "</td><td>" + b.errors + "</td><td>" + b.rate_limited + "</td></tr>";
+        }).join("");
+    }).catch(function (e) { say(e.message); });
+
+    api("/admin/v1/gaps").then(function (r) {
+      $("gapHint").textContent = "Questions the website could not answer reliably in the last " + r.days + " days, grouped by their keywords. " +
+        "Only masked keywords are kept (for " + r.retention_days + " days), never what customers typed.";
+      $("gaps").innerHTML = r.gaps.length ? "<tr><th>Missing subject</th><th>Asked</th><th>Languages</th><th>Last asked</th><th></th></tr>" + r.gaps.map(function (g) {
+        return "<tr><td><b>" + esc(g.subject) + "</b>" + '<br><span class="muted">e.g. ' + g.examples.map(esc).join(" · ") + "</span>" +
+          (g.partial ? '<br><span class="muted">' + g.partial + " got only a partial answer</span>" : "") + "</td><td>" + g.n + "</td><td>" +
+          esc(g.langs.join(", ")) + "</td><td>" + when(g.last_seen) + '</td><td><button class="secondary" data-gap="' + esc(g.subject) + '">Mark handled</button></td></tr>';
+      }).join("") : '<tr><td class="muted">No unanswered questions in this period.</td></tr>';
+      Array.prototype.forEach.call(document.querySelectorAll("[data-gap]"), function (b) {
+        b.addEventListener("click", function () {
+          api("/admin/v1/gaps/handled", { method: "POST", body: JSON.stringify({ subject: b.getAttribute("data-gap") }) }).then(loadOps);
+        });
+      });
+    }).catch(function (e) { say(e.message); });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-hours]"), function (b) {
+    b.addEventListener("click", function () {
+      opsHours = +b.getAttribute("data-hours");
+      Array.prototype.forEach.call(document.querySelectorAll("[data-hours]"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      loadOps();
+    });
+  });
+
   function load() {
+    loadOps();
     loadConfig();
     api("/admin/v1/status").then(function (s) {
       $("mode").textContent = "LLM: " + s.llm_provider + (s.paid_calls_allowed ? " (paid on)" : " (free)");
       $("ver").textContent = "Index v" + (s.index_version || "-");
       var last = s.last_successful_run;
-      var chats = (s.chats_24h || []).reduce(function (a, r) { return a + r.n; }, 0);
-      var fb = s.feedback || {};
       $("kpis").innerHTML =
         kpi("pages indexed", s.pages) + kpi("chunks", s.chunks) +
         kpi("last successful run", last ? when(last.finished_at) : "never") +
         kpi("open conflicts", s.open_conflicts, s.open_conflicts > 0) +
         kpi("possibly stale pages", s.stale_pages, s.stale_pages > 0) +
         kpi("outdated statements", s.outdated_flags, s.outdated_flags > 0) +
-        kpi("chats in 24 h", chats) +
-        kpi("feedback 👍 / 👎", (fb.up || 0) + " / " + (fb.down || 0)) +
         kpi("crawl running", s.running_crawl ? "#" + s.running_crawl : "no", !!s.running_crawl);
       progress(s.crawl_progress);
       $("crawl").disabled = !!s.running_crawl;

@@ -75,6 +75,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] Mobile-responsive (full screen on phones)
 - [~] Accessible. *Keyboard support, screen-reader labels, live region and reduced-motion handling are in; no formal WCAG audit yet.*
 - [x] Embeddable widget / web component with a small script-tag install
+- [x] Chat continues across page refresh and navigation (tab-only `sessionStorage`, long digit runs masked, "New chat" clears it), copy button on answers
 - [~] npm package. *Wrapper in `widget/`; not published to npm.*
 - [x] Configurable branding, placement and behaviour (data attributes + central config API)
 - [~] Minimal impact on page performance. *About 27 KB uncompressed, no dependencies, Shadow DOM; not minified and no page-speed measurement yet.*
@@ -169,7 +170,7 @@ Also required:
 ## Suggested next steps, in order
 
 **Product (can do now, free)**
-1. Widget: chat history that survives a page refresh, and a copy button on answers (👍/👎 feedback and read-aloud already exist).
+1. ~~Widget chat history across refresh, copy button~~ (done)
 2. ~~Clarifying questions and comparison tables~~ (done)
 3. ~~FD and EMI calculators~~ (done)
 4. ~~Stale-content check~~ (done)

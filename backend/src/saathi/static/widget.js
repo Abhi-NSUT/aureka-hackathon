@@ -25,19 +25,19 @@
     en: { title: "AU Saathi", placeholder: "Ask a question…", send: "Send",
           open: "Open assistant", close: "Close assistant", mic: "Speak your question", listening: "Listening…",
           sources: "Sources", helpful: "Helpful", notHelpful: "Not helpful", thanks: "Thanks for the feedback",
-          speak: "Read aloud", journeys: "Popular topics", tryAsking: "Try asking",
+          speak: "Read aloud", copy: "Copy answer", copied: "Copied", newChat: "New chat", journeys: "Popular topics", tryAsking: "Try asking",
           greeting: "Hi! I answer questions using the bank's official website and show you the source of every answer. I never ask for OTPs, PINs or passwords.",
           error: "Sorry, something went wrong. Please try again.", disclaimer: "Answers come from the bank's website. General information, not financial advice." },
     hinglish: { title: "AU Saathi", placeholder: "Apna sawaal poochiye…", send: "Bhejein",
           open: "Assistant kholein", close: "Band karein", mic: "Bol kar poochiye", listening: "Sun raha hoon…",
           sources: "Sources", helpful: "Madadgar", notHelpful: "Madadgar nahi", thanks: "Feedback ke liye dhanyavaad",
-          speak: "Sunein", journeys: "Lokpriya vishay", tryAsking: "Yeh poochiye",
+          speak: "Sunein", copy: "Jawab copy karein", copied: "Copy ho gaya", newChat: "Nayi baatcheet", journeys: "Lokpriya vishay", tryAsking: "Yeh poochiye",
           greeting: "Namaste! Main bank ki official website se jawab deta hoon aur har jawab ka source dikhata hoon. Main kabhi OTP, PIN ya password nahi maangta.",
           error: "Maaf kijiye, kuch gadbad hui. Dobara koshish karein.", disclaimer: "Jawab bank ki website se hain. Yeh general jaankari hai, financial salah nahi." },
     hi: { title: "AU साथी", placeholder: "अपना सवाल पूछें…", send: "भेजें",
           open: "सहायक खोलें", close: "बंद करें", mic: "बोलकर पूछें", listening: "सुन रहा हूँ…",
           sources: "स्रोत", helpful: "उपयोगी", notHelpful: "उपयोगी नहीं", thanks: "प्रतिक्रिया के लिए धन्यवाद",
-          speak: "सुनें", journeys: "लोकप्रिय विषय", tryAsking: "यह पूछें",
+          speak: "सुनें", copy: "जवाब कॉपी करें", copied: "कॉपी हो गया", newChat: "नई बातचीत", journeys: "लोकप्रिय विषय", tryAsking: "यह पूछें",
           greeting: "नमस्ते! मैं बैंक की आधिकारिक वेबसाइट से जवाब देता हूँ और हर जवाब का स्रोत दिखाता हूँ। मैं कभी OTP, PIN या पासवर्ड नहीं माँगता।",
           error: "क्षमा करें, कुछ गड़बड़ हुई। फिर से प्रयास करें।", disclaimer: "जवाब बैंक की वेबसाइट से हैं। यह सामान्य जानकारी है, वित्तीय सलाह नहीं।" }
   };
@@ -134,6 +134,7 @@
   ].join("");
 
   var ICON_CHAT = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 6a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>';
+  var ICON_NEW = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   var ICON_X = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var ICON_MIC = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
 
@@ -201,6 +202,34 @@
 
   function uid() { return Math.random().toString(36).slice(2, 10); }
 
+  // Chat history lives in sessionStorage: it survives a refresh and moving between pages of the
+  // site, and is gone when the tab closes. Long digit runs (card or account numbers) are masked
+  // before anything is stored.
+  var HIST_KEY = "saathi-history", OPEN_KEY = "saathi-open", MAX_HIST = 40;
+  function maskDigits(s) {
+    return String(s).replace(/\d(?:[ -]?\d){7,}/g, function (m) {
+      var d = m.replace(/\D/g, ""); return "••••" + d.slice(-4);
+    });
+  }
+  function store(key, val) {
+    try { if (val === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, val); } catch (e) {}
+  }
+  function load(key) { try { return sessionStorage.getItem(key); } catch (e) { return null; } }
+  function readHistory() {
+    try { var h = JSON.parse(load(HIST_KEY) || "[]"); return Array.isArray(h) ? h : []; } catch (e) { return []; }
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (ok, fail) {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy") ? ok() : fail(); } catch (e) { fail(e); }
+      document.body.removeChild(ta);
+    });
+  }
+
   class SaathiChat extends HTMLElement {
     constructor() {
       super();
@@ -232,6 +261,8 @@
       } catch (e) { this.session = uid() + uid(); }
       this.render();
       var self = this;
+      // Reopen a conversation that was open before a refresh or page change, without taking focus.
+      if (this.launcher && readHistory().length && load(OPEN_KEY) === "1") this.toggle(true, true);
       this.fetchJSON("/v1/config").then(function (c) { self.applyBranding(c); }).catch(function () {});
     }
 
@@ -264,6 +295,7 @@
         "<header><h2>" + esc(this.titleText || this.t("title")) + "</h2>" +
         '<label class="sr" for="lang">Language</label><select id="lang">' +
         '<option value="auto">Auto</option><option value="en">English</option><option value="hinglish">Hinglish</option><option value="hi">हिंदी</option></select>' +
+        '<button class="icon-btn new" aria-label="' + esc(this.t("newChat")) + '" title="' + esc(this.t("newChat")) + '">' + ICON_NEW + "</button>" +
         '<button class="icon-btn close" aria-label="' + esc(this.t("close")) + '">' + ICON_X + "</button></header>" +
         '<div class="log" role="log" aria-live="polite" aria-relevant="additions"></div>' +
         '<form class="ask"><label class="sr" for="msg">' + esc(this.t("placeholder")) + "</label>" +
@@ -281,6 +313,7 @@
       r.querySelector("#lang").value = this.uiLang;
       r.querySelector("#lang").addEventListener("change", function (e) { self.uiLang = e.target.value; });
       r.querySelector(".close").addEventListener("click", function () { self.toggle(false); });
+      r.querySelector(".new").addEventListener("click", function () { self.newChat(); });
       if (this.launcher) this.launcher.addEventListener("click", function () { self.toggle(); });
       r.querySelector(".ask").addEventListener("submit", function (e) { e.preventDefault(); self.send(self.input.value); });
       this.input.addEventListener("keydown", function (e) {
@@ -299,20 +332,50 @@
       });
     }
 
-    toggle(force) {
+    toggle(force, quiet) {
       var open = force === undefined ? this.panel.hidden : force;
       this.panel.hidden = !open;
+      if (this.launcher) store(OPEN_KEY, open ? "1" : "0");
       if (this.launcher) {
         this.launcher.setAttribute("aria-expanded", String(open));
         this.launcher.innerHTML = open ? ICON_X : ICON_CHAT;
         this.launcher.setAttribute("aria-label", open ? this.t("close") : this.t("open"));
       }
       if (open) {
-        if (!this.started) { this.started = true; this.welcome(); }
-        var input = this.input; setTimeout(function () { input.focus(); }, 30);
+        if (!this.started) { this.started = true; readHistory().length ? this.restore() : this.welcome(); }
+        if (!quiet) { var input = this.input; setTimeout(function () { input.focus(); }, 30); }
       } else if (this.launcher) {
         this.launcher.focus();
       }
+    }
+
+    record(entry) {  // re-read first: a search bar and a chat on one page share the conversation
+      store(HIST_KEY, JSON.stringify(readHistory().concat([entry]).slice(-MAX_HIST)));
+    }
+
+    restore() {
+      var self = this, hist = readHistory(), last = hist.length - 1;
+      this.restoring = true;
+      hist.forEach(function (e, i) {
+        if (e.r === "u") { self.addUser(e.t); return; }
+        var bubble = document.createElement("div");
+        bubble.className = "msg bot"; bubble.innerHTML = renderAnswer(e.t, e.id);
+        self.log.appendChild(bubble);
+        self.renderSources(bubble, e.c, e.id);
+        self.finish(bubble, e.m || {}, e.d || {}, e.t, e.id, { cites: e.c, chips: i === last });
+      });
+      this.restoring = false;
+      this.scroll();
+    }
+
+    newChat() {
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+      store(HIST_KEY, null);
+      this.session = uid() + uid(); store("saathi-session", this.session);
+      this.pendingChips = null;
+      this.log.innerHTML = "";
+      this.welcome();
+      this.input.focus();
     }
 
     welcome() {
@@ -389,12 +452,14 @@
       this.input.value = ""; this.input.style.height = "auto";
       this.root.querySelector(".send").disabled = true;
       this.addUser(text);
+      this.record({ r: "u", t: maskDigits(text) });
       var bubble = document.createElement("div");
       bubble.className = "msg bot"; bubble.setAttribute("aria-busy", "true");
       bubble.innerHTML = '<span class="typing" aria-label="…"><i></i><i></i><i></i></span>';
       this.log.appendChild(bubble); this.scroll();
 
-      var self = this, acc = "", meta = {}, msgId = "m" + uid();
+      this.session = load("saathi-session") || this.session;  // "New chat" in another widget on this page
+      var self = this, acc = "", meta = {}, msgId = "m" + uid(), cites = [];
       fetch(this.api + "/v1/chat", {
         method: "POST", headers: this.headers(),
         body: JSON.stringify({ message: text, session_id: this.session, lang: this.uiLang, stream: true })
@@ -413,8 +478,11 @@
               var val = JSON.parse(data);
               if (ev === "meta") meta = val;
               else if (ev === "delta") { acc += val; bubble.innerHTML = renderAnswer(acc, msgId); self.scroll(); }
-              else if (ev === "citations") self.renderSources(bubble, val, msgId);
-              else if (ev === "done") self.finish(bubble, meta, val, acc, msgId);
+              else if (ev === "citations") { cites = val || []; self.renderSources(bubble, val, msgId); }
+              else if (ev === "done") {
+                self.record({ r: "b", t: acc, c: cites, d: val, m: { id: meta.id, lang: meta.lang }, id: msgId });
+                self.finish(bubble, meta, val, acc, msgId, { cites: cites, chips: true });
+              }
             });
             return pump();
           });
@@ -442,8 +510,9 @@
       this.scroll();
     }
 
-    finish(bubble, meta, done, text, msgId) {
+    finish(bubble, meta, done, text, msgId, opts) {
       var self = this;
+      opts = opts || {};
       var tools = document.createElement("div");
       tools.className = "tools";
       [["👍", 1, this.t("helpful")], ["👎", -1, this.t("notHelpful")]].forEach(function (b) {
@@ -465,9 +534,20 @@
         sp.addEventListener("click", function () { self.speak(text, meta.lang); });
         tools.appendChild(sp);
       }
+      var cp = document.createElement("button");
+      cp.type = "button"; cp.textContent = "⧉"; cp.setAttribute("aria-label", this.t("copy")); cp.title = this.t("copy");
+      cp.addEventListener("click", function () {
+        var src = (opts.cites || []).map(function (c) { return "[" + c.n + "] " + c.title + " - " + c.url; });
+        copyText(text + (src.length ? "\n\n" + self.t("sources") + ":\n" + src.join("\n") : "")).then(function () {
+          cp.textContent = "✓"; cp.setAttribute("aria-label", self.t("copied")); cp.title = self.t("copied");
+          setTimeout(function () { cp.textContent = "⧉"; cp.setAttribute("aria-label", self.t("copy")); cp.title = self.t("copy"); }, 1500);
+        }).catch(function () {});
+      });
+      tools.appendChild(cp);
       if (done && done.table) this.showTable(bubble, done.table, msgId);
       if (done && done.calculator) this.showCalculator(bubble, done.calculator, meta.lang, msgId);
       bubble.appendChild(tools);
+      if (opts.chips === false) return;
       var options = done && done.clarify && done.clarify.options;
       var next = options && options.length ? options
         : this.pendingChips && this.pendingChips.length ? this.pendingChips : (done && done.suggestions);
@@ -533,7 +613,7 @@
           .catch(function () { out.textContent = S.failed; });
       });
       bubble.insertBefore(box, bubble.querySelector(".sources"));
-      if (!card.result) setTimeout(function () { (card.amount ? (card.rate ? f.tenure : f.rate) : f.amount).focus(); }, 0);
+      if (!card.result && !this.restoring) setTimeout(function () { (card.amount ? (card.rate ? f.tenure : f.rate) : f.amount).focus(); }, 0);
     }
 
     speak(text, lang) {

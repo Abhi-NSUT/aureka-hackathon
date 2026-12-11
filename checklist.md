@@ -1,12 +1,12 @@
 # AI Discovery Challenge: requirement checklist
 
-Status of the prototype on branch `feat/prototype` (as of 2026-12-11) against the problem statement. Idea phase is done; this tracks the prototype phase.
+Status of the prototype on branch `feat/prototype` (as of 2026-12-12) against the problem statement. Idea phase is done; this tracks the prototype phase.
 
 Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 
 > **Main blocker:** `au.bank.in` blocks automated requests with a Cloudflare bot check, so nothing has
 > been indexed from the real website yet. Everything below was built and tested on a fictional
-> 11-page "Demo Bank" corpus. The hackathon AWS sandbox has not been provided yet either.
+> 17-page "Demo Bank" corpus. The hackathon AWS sandbox has not been provided yet either.
 
 ---
 
@@ -54,10 +54,10 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 
 - [x] Layered protection against prompt injection and jailbreaks (English, Hindi and Hinglish patterns, fake role tags, base64-hidden text)
 - [x] Protection against data leakage (page text treated as data; system prompt never echoed; chat logs hold no message text)
-- [x] Protection against abuse (API keys, origin allow-list, rate limiting, input length cap, timeouts)
+- [x] Protection against abuse (API keys, origin allow-list, rate limiting shared across server processes, input length cap, timeouts)
 - [x] Known limitations documented (README)
 - [x] Never collect credentials, account numbers, PINs, passwords, OTPs or CVVs (masked on input, user warned, routed to secure channel)
-- [x] Handle personal and sensitive financial information appropriately (masking before logging; hashed session IDs)
+- [x] Handle personal and sensitive financial information appropriately (masking before logging; hashed session IDs and client IPs; follow-up memory keeps only masked questions, for 30 minutes)
 - [x] Separate general information from personal financial advice (advice disclaimer + suggestion to talk to an advisor)
 - [x] Never perform or claim to perform transactions (routing + output check that removes action claims)
 - [ ] Bedrock Guardrails layer (designed, not wired in: needs the paid sandbox)
@@ -82,7 +82,7 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] Secure, documented APIs (OpenAPI docs at `/docs`)
 - [x] API versioning (`/v1`, `/admin/v1`)
 - [x] Rollback (index versions and config versions)
-- [x] Controlled mechanism for config and content updates (admin-only, versioned)
+- [x] Controlled mechanism for config and content updates (named admins, constant-time token check, versioned, audited)
 - [x] Approval step (second person) and canary release for config changes: named admins; a change waits for a different admin's approval, goes to a chosen share of visitors (sticky per visitor), then is promoted or rolled back; settings validated (known keys, readable colours); full audit of who proposed, approved and promoted
 
 ## Task 6: Production cloud architecture and operations (Good to have)
@@ -167,21 +167,45 @@ Also required:
 
 ---
 
-## Suggested next steps, in order
+## Done in the prototype phase so far
 
-**Product (can do now, free)**
-1. ~~Widget chat history across refresh, copy button~~ (done)
-2. ~~Clarifying questions and comparison tables~~ (done)
-3. ~~FD and EMI calculators~~ (done)
-4. ~~Stale-content check~~ (done)
-5. ~~Richer demo corpus~~ (done: 17 pages)
-6. Larger benchmark: 179 of ~320 questions done; the rest best written by people outside the team (held-out).
-7. ~~Sessions in SQLite so several server workers share them~~ (done)
-8. ~~Approval step (second admin) and canary release for config changes~~ (done)
-9. ~~Accessibility pass, minify, measure page impact~~ (done; real screen-reader testing still open)
+Crawl priority order, parallel extraction and live progress · free-model connector (Groq, Gemini,
+OpenRouter, Ollama) with offline fallback · comparison tables and clarifying options · EMI and FD
+calculators · outdated-statement detection · 17-page demo site and a 179-question benchmark (100% correct,
+0 invented numbers) · chat history across page loads, copy and new-chat buttons · accessibility pass
+(0 axe-core violations) and an 11 KB gzipped widget · conversation memory and rate limit shared across
+server processes · second-admin approval and canary release for config changes.
 
-**Waiting on someone else**
+## What else can be added (free, no outside help needed)
+
+Ordered by how much each closes a gap the judges score.
+
+1. **Operations dashboard in the admin console** (Task 6: monitoring). Requests per minute, p50/p95
+   latency, error rate, "not found" rate and 👎 rate over time, split by language and outcome, plus a
+   `/metrics` endpoint that Prometheus or CloudWatch could read later.
+2. **Content-gap report** (Tasks 1-2). The questions customers ask that the website cannot answer,
+   grouped by topic and masked, so the bank sees which pages to write or fix.
+3. **Answer cache and an answer deadline** (Task 6: caching, graceful failure). Repeated questions
+   answered from a cache that is cleared whenever a new index goes live; a slow model is cut off after a
+   few seconds and the offline answer is shown instead.
+4. **"Checked on" dates on source cards** (trust, outdated content). Each source shows when the page was
+   last fetched, and the answer warns if it is older than the refresh window.
+5. **Docker build tested and a `docker compose` setup** (Task 6: containerised, dev/test/prod). Docker is
+   installed on this machine; the Dockerfile has never been built.
+6. **Backup and restore command** (Task 6: disaster recovery). `saathi backup` / `saathi restore` with a
+   consistent SQLite snapshot, and a restore drill.
+7. **Feedback review queue** (quality loop). 👎 answers listed for an admin to inspect, with the
+   question masked; feedback compared between config versions during a canary.
+8. **Human handoff** (Task 2: routing). A clear "talk to a person" step with the official channels for
+   the customer's issue (phone, branch locator, grievance page), never collecting their details in chat.
+9. **Automated red-team suite** (Task 4). A few hundred generated attack variants (role-play, encodings,
+   Hindi/Hinglish phrasings, indirect injection inside page text) with a block-rate report.
+10. **One more Indian language** (Task 3, optional). Language detection and glossary for, say, Marathi,
+    answering with an English or Hindi fallback until a model is switched on.
+
+## Waiting on someone else
+
 - Free model key (Groq / Gemini): run `saathi llm-check`, then the benchmark with the model on.
 - Real AU content: organisers to allow-list the crawler or give a content export; otherwise save pages and `saathi import` them.
 - AWS sandbox (ask before any paid call): Bedrock, Guardrails, deployment, CloudWatch, cost per chat.
-- Human ratings, held-out benchmark and red-team testing by people outside the team.
+- Human ratings, held-out benchmark (the remaining ~140 questions) and red-team testing by people outside the team.

@@ -73,12 +73,12 @@ Legend: `[x]` done · `[~]` partly done (see note) · `[ ]` not done
 - [x] Clarifying questions with tappable options for vague questions ("which account suits me?", "interest rate kya hai?"), built from the products the site has
 - [x] Source links shown as cards
 - [x] Mobile-responsive (full screen on phones)
-- [~] Accessible. *Keyboard support, screen-reader labels, live region and reduced-motion handling are in; no formal WCAG audit yet.*
+- [~] Accessible. *axe-core scan: 0 WCAG 2.2 AA violations (6 fixed: contrast, nested controls, landmarks); citation badges keyboard-usable; per-message language tags. Not yet tested with a real screen reader or by users with disabilities.*
 - [x] Embeddable widget / web component with a small script-tag install
 - [x] Chat continues across page refresh and navigation (tab-only `sessionStorage`, long digit runs masked, "New chat" clears it), copy button on answers
 - [~] npm package. *Wrapper in `widget/`; not published to npm.*
 - [x] Configurable branding, placement and behaviour (data attributes + central config API)
-- [~] Minimal impact on page performance. *About 27 KB uncompressed, no dependencies, Shadow DOM; not minified and no page-speed measurement yet.*
+- [x] Minimal impact on page performance. *10.8 KB gzipped, 0.3 ms to run, 0 long tasks, `defer`, 0 layout shift with reserved space; measured in `eval/results/widget_quality.md` (desktop lab numbers).*
 - [x] Secure, documented APIs (OpenAPI docs at `/docs`)
 - [x] API versioning (`/v1`, `/admin/v1`)
 - [x] Rollback (index versions and config versions)
@@ -178,7 +178,7 @@ Also required:
 6. Larger benchmark: 179 of ~320 questions done; the rest best written by people outside the team (held-out).
 7. Sessions in SQLite so several server workers share them.
 8. Approval step (second admin) and canary release for config changes.
-9. Accessibility pass on the widget; minify it and measure page impact.
+9. ~~Accessibility pass, minify, measure page impact~~ (done; real screen-reader testing still open)
 
 **Waiting on someone else**
 - Free model key (Groq / Gemini): run `saathi llm-check`, then the benchmark with the model on.

@@ -52,7 +52,7 @@ widget ─► API (key, origin, rate limit) ─► mask PII ─► injection che
 | 2. Grounded answer engine | `index/store.py` (hybrid search, versioning, rollback), `answer/engine.py` (confidence, not-found path, follow-ups, citations), `answer/router.py` (intents and routing), `safety/output.py` (number verifier) |
 | 3. Multilingual and voice | `lang.py` (EN/HI/Hinglish detection, glossary, typo correction), widget voice input (Web Speech API) and read-aloud |
 | 4. Security, privacy, responsible AI | `safety/pii.py`, `safety/injection.py`, `safety/output.py`, `safety/ratelimit.py`; see below |
-| 5. Interface and integration | `static/widget.js` (`<saathi-chat>` web component), `widget/` (npm wrapper), versioned API in `api.py` |
+| 5. Interface and integration | `static/widget.js` (`<saathi-chat>` web component; 11 KB gzipped, 0 axe-core WCAG 2.2 AA violations, see `eval/results/widget_quality.md`), `widget/` (npm wrapper and minified build), versioned API in `api.py` |
 | 6. Production and operations | `Dockerfile`, multi-worker serving, health check, CI, load test; AWS design below |
 
 All paths are under `backend/src/saathi/` unless shown otherwise.

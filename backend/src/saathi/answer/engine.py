@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import threading
 import time
@@ -25,6 +26,8 @@ from ..safety.injection import REFUSAL, check_input
 from ..safety.output import verify_answer
 from ..safety.pii import SECRET_WARNING, mask
 from .router import Intent, classify, t
+
+log = logging.getLogger("saathi.answer")
 
 FOLLOWUP_RX = re.compile(
     r"^\s*(and|aur|what about|how about|uska|iska|uske|iske|usme|isme|woh|wo|same|that|this|it|its|those|they|"
@@ -204,18 +207,23 @@ class AnswerEngine:
             return done(ans)
 
         chosen = self._choose(hits)
+        extractive = True
         if self.llm is not None:
-            body, used = self._compose_llm(text, lang, chosen, turns)
-        else:
+            try:
+                body, used = self._compose_llm(text, lang, chosen, turns)
+                extractive = False
+            except Exception as e:  # rate limit, outage, bad key: answer from the pages without the model
+                log.warning("LLM %s failed, using the offline answer: %s", self.llm.name, e)
+        if extractive:
             hint = ["fail", "problem", "issue"] if intent == Intent.PROBLEM else []
             body, used = self._compose_extractive(q_tokens + hint, text, lang, chosen, idx.idf)
-        if self.llm is None and len(body.split("\n")) <= 1:
+        if extractive and len(body.split("\n")) <= 1:
             body = ""
         cites = [Citation(i + 1, h.chunk.url, h.chunk.title, h.chunk.section, h.chunk.text[:240]) for i, h in enumerate(used)]
 
         check = verify_answer(body, {c.n: h.chunk.text for c, h in zip(cites, used)})
         body = check.text
-        if not body.strip() or (self.llm is None and body.strip() == t("lead", lang)):
+        if not body.strip() or (extractive and body.strip() == t("lead", lang)):
             body, outcome = t("not_found", lang), "not_found"
             cites = self._contact_citations(idx, [])
         else:
@@ -277,12 +285,16 @@ class AnswerEngine:
             return text, []
         if self.llm is not None:
             history = "\n".join(f"User: {tn.question}" for tn in list(turns)[-3:])
-            q = self.llm.complete(
-                "Rewrite the user's latest message as one standalone search query in English for a bank website. "
-                "Use the conversation for context. Output only the query.",
-                [{"role": "user", "content": f"Conversation:\n{history}\n\nLatest message: {text}"}],
-                max_tokens=80, fast=True,
-            ).strip()
+            try:
+                q = self.llm.complete(
+                    "Rewrite the user's latest message as one standalone search query in English for a bank website. "
+                    "Use the conversation for context. Output only the query.",
+                    [{"role": "user", "content": f"Conversation:\n{history}\n\nLatest message: {text}"}],
+                    max_tokens=80, fast=True,
+                ).strip()
+            except Exception as e:
+                log.warning("LLM %s failed to rewrite a follow-up, using keyword carry-over: %s", self.llm.name, e)
+                q = ""
             if q:
                 return q, []
         return text, prev.topic_terms

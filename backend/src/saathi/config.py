@@ -10,6 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,7 +21,10 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
 
     # Model providers. "offline" / "local" are free and run on this machine.
-    llm_provider: Literal["offline", "bedrock", "anthropic"] = "offline"
+    # groq, gemini, openrouter and ollama are free-tier / local models reached through one
+    # OpenAI-compatible connector; "openai_compat" is any other such endpoint (counted as paid).
+    llm_provider: Literal["offline", "groq", "gemini", "openrouter", "ollama", "openai_compat",
+                          "bedrock", "anthropic"] = "offline"
     embed_provider: Literal["local", "bedrock"] = "local"
     rerank_provider: Literal["none", "bedrock"] = "none"
     allow_paid_calls: bool = False
@@ -32,6 +36,15 @@ class Settings(BaseSettings):
     bedrock_rerank_model: str = "cohere.rerank-v3-5:0"
     anthropic_answer_model: str = "claude-sonnet-5-5"
     anthropic_router_model: str = "claude-haiku-5-5"
+
+    # OpenAI-compatible providers. Leave blank to use the provider's defaults (see llm.PRESETS).
+    # The key can also come from GROQ_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY.
+    llm_api_key: SecretStr = SecretStr("")
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_fast_model: str = ""          # used for follow-up rewriting; defaults to llm_model
+    llm_timeout_s: float = 30.0
+    llm_max_retries: int = 2
 
     # Crawling
     sitemap_urls: list[str] = [

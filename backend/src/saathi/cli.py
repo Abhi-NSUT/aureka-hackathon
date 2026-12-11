@@ -32,7 +32,25 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--session", default="cli")
     a.add_argument("--json", action="store_true")
     sub.add_parser("status", help="show index and crawl status")
+    sub.add_parser("llm-check", help="send one test request to the configured model (uses 1 request of your quota)")
     args = p.parse_args(argv)
+
+    if args.cmd == "llm-check":
+        from .config import get_settings
+        from .llm import make_llm
+
+        try:
+            llm = make_llm(get_settings())
+            if llm is None:
+                print("SAATHI_LLM_PROVIDER is 'offline': no model is used, answers are extractive.")
+                return 0
+            out = llm.complete("Reply in one short line.", [{"role": "user", "content": "Say hello in Hindi."}],
+                               max_tokens=40)
+        except Exception as e:
+            print(f"Model check failed: {e}")
+            return 1
+        print(f"{llm.name} ({getattr(llm, 'model', '')}) works: {out}")
+        return 0
 
     if args.cmd == "serve":
         import uvicorn

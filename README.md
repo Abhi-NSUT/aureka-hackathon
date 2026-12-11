@@ -105,9 +105,41 @@ Set in `backend/.env` (see `.env.example`):
 
 | Setting | Default | Paid option |
 |---|---|---|
-| `SAATHI_LLM_PROVIDER` | `offline` (extractive answers) | `bedrock` (Claude Sonnet answers, Haiku query rewriting) or `anthropic` |
+| `SAATHI_LLM_PROVIDER` | `offline` (extractive answers); free: `groq`, `gemini`, `openrouter`, `ollama` | `bedrock` (Claude Sonnet answers, Haiku query rewriting) or `anthropic` |
 | `SAATHI_EMBED_PROVIDER` | `local` (hashed character n-grams) | `bedrock` (Titan Text Embeddings v2) |
 | `SAATHI_ALLOW_PAID_CALLS` | `false` | must be `true` before any paid provider will start |
+
+### Free models for development
+
+Groq, Google Gemini, OpenRouter and a local Ollama all go through one OpenAI-compatible
+connector (`saathi/llm.py`), so switching is a config change:
+
+```bash
+# backend/.env (gitignored; each teammate uses their own free key)
+SAATHI_LLM_PROVIDER=groq
+SAATHI_LLM_API_KEY=gsk_...
+```
+
+```bash
+uv run saathi llm-check        # one test request: confirms the key and model work
+uv run saathi ask "FD pe kitna byaj milta hai?"
+```
+
+| Provider | Default model | Free key | Notes |
+|---|---|---|---|
+| `groq` | `openai/gpt-oss-120b` | console.groq.com/keys | fast; about 1,000 requests a day per model |
+| `gemini` | `gemini-flash-latest` | aistudio.google.com/apikey | good Hindi; on the free tier Google may use prompts to improve its products |
+| `openrouter` | `openai/gpt-oss-120b:free` | openrouter.ai/settings/keys | only `:free` models start without `SAATHI_ALLOW_PAID_CALLS` |
+| `ollama` | `qwen2.5:7b` | none (runs locally) | about 5 GB download |
+
+Free model names and limits change often; set `SAATHI_LLM_MODEL` when one is retired.
+
+- The model only rewrites what the retrieved pages say. The same checks run on its output:
+  numbers must appear in the cited pages, citations are renumbered, transaction claims are removed.
+- If the model fails (rate limit, outage, wrong key), the answer falls back to the offline
+  extractive answer instead of an error.
+- Send only public website text and test questions to free tiers, never real customer data.
+- Tests, CI and the load test always run offline: they never use your quota.
 
 Note: the first call to a third-party model on Bedrock automatically creates an AWS Marketplace
 subscription on that account.

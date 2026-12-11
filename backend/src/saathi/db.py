@@ -47,7 +47,10 @@ CREATE TABLE IF NOT EXISTS crawl_runs (
     blocked     INTEGER DEFAULT 0,
     failed      INTEGER DEFAULT 0,
     index_version INTEGER,
-    message     TEXT
+    message     TEXT,
+    phase       TEXT,          -- discovering | downloading | indexing | done
+    processed   INTEGER DEFAULT 0,
+    updated_at  REAL
 );
 CREATE TABLE IF NOT EXISTS crawl_errors (
     run_id INTEGER,
@@ -132,6 +135,14 @@ class DB:
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Add columns introduced after a database was first created."""
+        have = {r[1] for r in self._conn.execute("PRAGMA table_info(crawl_runs)")}
+        for col, decl in (("phase", "TEXT"), ("processed", "INTEGER DEFAULT 0"), ("updated_at", "REAL")):
+            if col not in have:
+                self._conn.execute(f"ALTER TABLE crawl_runs ADD COLUMN {col} {decl}")
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

@@ -1,11 +1,13 @@
 import asyncio
 
+import httpx
+
 from saathi.ingest.chunker import chunk_sections
 from saathi.ingest.extract import extract_html
 from saathi.ingest.facts import extract_facts, find_conflicts
 from saathi.ingest.sitemap import UrlPolicy, normalize_url, parse_sitemap
 
-from .conftest import DEMO, HOST
+from .conftest import DEMO, HOST, site_handler
 
 
 def test_normalize_url_strips_tracking_and_trailing_slash():
@@ -101,3 +103,40 @@ def test_import_demo_corpus(demo_store, db):
     run = db.one("SELECT * FROM crawl_runs ORDER BY id DESC LIMIT 1")
     assert run["status"] == "ok" and run["fetched"] == 11
     assert db.one("SELECT COUNT(*) n FROM conflicts")["n"] >= 1
+
+
+def test_priority_order_puts_rates_and_charges_first():
+    from saathi.config import Settings
+    from saathi.ingest.pipeline import prioritize
+
+    targets = {
+        "https://x.test/about-us": "2026-12-01",
+        "https://x.test/savings-account": "2026-01-01",
+        "https://x.test/schedule-of-charges": None,
+        "https://x.test/interest-rates": "2026-05-01",
+        "https://x.test/fixed-deposit": "2026-11-01",
+        "https://x.test/kyc-documents": None,
+    }
+    order = [u.rsplit("/", 1)[-1] for u, _ in prioritize(targets, Settings(_env_file=None).priority_patterns)]
+    assert order == ["interest-rates", "schedule-of-charges", "kyc-documents",
+                     "fixed-deposit", "savings-account",  # same group: newer lastmod first
+                     "about-us"]
+
+
+def test_crawl_records_progress(pipeline, db):
+    run_id = asyncio.run(pipeline.crawl())
+    run = db.one("SELECT * FROM crawl_runs WHERE id=?", (run_id,))
+    assert run["phase"] == "done"
+    assert run["processed"] == run["discovered"] > 0  # every discovered URL was accounted for
+    assert run["updated_at"] >= run["started_at"]
+
+
+def test_crawl_with_thread_extraction_gives_same_result(settings, db, store):
+    settings.extract_workers = 1  # no process pool
+    from saathi.ingest.pipeline import CrawlPipeline
+
+    p = CrawlPipeline(settings, db, store, transport=httpx.MockTransport(site_handler))
+    run = db.one("SELECT * FROM crawl_runs WHERE id=?", (asyncio.run(p.crawl()),))
+    pages = {r["url"] for r in db.all("SELECT url FROM pages WHERE status='ok'")}
+    assert pages == {f"{HOST}/savings", f"{HOST}/fd", f"{HOST}/charges"}
+    assert run["duplicates"] == 2

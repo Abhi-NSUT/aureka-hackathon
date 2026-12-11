@@ -51,6 +51,16 @@ class Settings(BaseSettings):
     crawl_delay_s: float = 1.0
     request_timeout_s: float = 20.0
     max_pages: int = 5000
+    # Extraction runs in separate processes so parsing never blocks downloads.
+    # 0 = auto (one per CPU core, at most 4); 1 = a single background thread, no process pool.
+    extract_workers: int = 0
+    # URLs matching earlier patterns are crawled first (case-insensitive); the rest follow.
+    priority_patterns: list[str] = [
+        r"interest-rate|rates?(/|$|-)",
+        r"charges|fees|schedule-of",
+        r"kyc|documents?-required|eligibility",
+        r"fixed-deposit|savings|current-account|loan|credit-card",
+    ]
     refresh_hour_ist: int = 2  # nightly refresh time; -1 disables the scheduler
     stale_after_days: int = 365
 

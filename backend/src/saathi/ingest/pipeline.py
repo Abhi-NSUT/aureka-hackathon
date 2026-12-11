@@ -1,17 +1,27 @@
 """Crawl / import pipeline.
 
-discover (sitemaps) -> policy filter -> fetch (robots, conditional GET) -> extract -> dedup
--> change detection -> build a new index version -> fact + conflict scan -> smoke test -> go live.
-A failed or suspicious build never replaces the live index."""
+discover (sitemaps) -> policy filter -> priority order -> fetch (robots, conditional GET)
+-> extract (separate worker processes) -> dedup -> change detection -> build a new index version
+-> fact + conflict scan -> smoke test -> go live.
+A failed or suspicious build never replaces the live index.
+
+Downloads and extraction overlap: download workers hand each fetched page to an extraction pool
+and move straight on to the next URL. Progress (phase, pages done / total, counters) is written to
+the crawl_runs row about once a second so the admin console can show it from any server worker."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import multiprocessing
+import os
+import re
 import time
+from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ..config import Settings
 from ..db import DB
@@ -25,6 +35,31 @@ from .sitemap import UrlPolicy, normalize_url, parse_sitemap
 log = logging.getLogger("saathi.ingest")
 
 SMOKE_QUERIES = ["account", "interest rate", "charges"]
+PROGRESS_EVERY_S = 1.0
+
+
+def extract_document(body: bytes, content_type: str, url: str) -> ExtractedPage | None:
+    """Parse one fetched document. Top-level so it can run in a worker process.
+    Returns None for content types we don't index."""
+    if content_type == "application/pdf" or url.lower().endswith(".pdf"):
+        return extract_pdf(body, title_hint=url.rsplit("/", 1)[-1])
+    if "html" in content_type or not content_type:
+        return extract_html(body)
+    return None
+
+
+def prioritize(targets: dict[str, str | None], patterns: list[str]) -> list[tuple[str, str | None]]:
+    """Order URLs so the pages customers ask about most (rates, charges, KYC, products) are
+    refreshed first. Within a group, pages with a newer sitemap lastmod come first."""
+    regs = [re.compile(p, re.I) for p in patterns]
+
+    def rank(url: str) -> int:
+        path = urlsplit(url).path
+        return next((i for i, r in enumerate(regs) if r.search(path)), len(regs))
+
+    items = sorted(targets.items(), key=lambda kv: kv[1] or "", reverse=True)  # newest lastmod first
+    items.sort(key=lambda kv: rank(kv[0]))  # stable: keeps lastmod order inside each group
+    return items
 
 
 class CrawlPipeline:
@@ -35,6 +70,17 @@ class CrawlPipeline:
         self.policy = UrlPolicy(settings.allowed_hosts, settings.exclude_patterns)
         self.transport = transport  # injectable for tests
         self.running: int | None = None
+        self._last_flush = 0.0
+
+    def _n_extract_workers(self) -> int:
+        return self.s.extract_workers or min(4, os.cpu_count() or 1)
+
+    def _extract_pool(self) -> Executor | None:
+        n = self._n_extract_workers()
+        if n <= 1:
+            return None  # extraction runs in a background thread instead
+        # spawn, not fork: forking a process that has threads running is unsafe
+        return ProcessPoolExecutor(max_workers=n, mp_context=multiprocessing.get_context("spawn"))
 
     # ------------------------------------------------------------------ helpers
     def _new_run(self, trigger: str, mode: str) -> int:
@@ -48,12 +94,27 @@ class CrawlPipeline:
         self.db.execute("INSERT INTO crawl_errors (run_id, url, kind, detail) VALUES (?, ?, ?, ?)",
                         (run_id, url, kind, detail[:500]))
 
+    def _progress(self, run_id: int, phase: str, stats: dict, force: bool = False) -> None:
+        """Write live progress to the run row, at most about once a second unless forced."""
+        now = time.monotonic()
+        if not force and now - self._last_flush < PROGRESS_EVERY_S:
+            return
+        self._last_flush = now
+        self.db.execute(
+            """UPDATE crawl_runs SET phase=?, processed=?, discovered=?, fetched=?, changed=?, unchanged=?,
+               duplicates=?, blocked=?, failed=?, updated_at=? WHERE id=?""",
+            (phase, stats.get("processed", 0), stats["discovered"], stats["fetched"], stats["changed"],
+             stats["unchanged"], stats["duplicates"], stats["blocked"], stats["failed"], time.time(), run_id),
+        )
+
     def _finish(self, run_id: int, status: str, stats: dict, version: int | None, message: str = "") -> None:
         self.db.execute(
             """UPDATE crawl_runs SET finished_at=?, status=?, discovered=?, fetched=?, changed=?, unchanged=?,
-               duplicates=?, removed=?, blocked=?, failed=?, index_version=?, message=? WHERE id=?""",
+               duplicates=?, removed=?, blocked=?, failed=?, index_version=?, message=?, phase='done',
+               processed=?, updated_at=? WHERE id=?""",
             (time.time(), status, stats["discovered"], stats["fetched"], stats["changed"], stats["unchanged"],
-             stats["duplicates"], stats["removed"], stats["blocked"], stats["failed"], version, message, run_id),
+             stats["duplicates"], stats["removed"], stats["blocked"], stats["failed"], version, message,
+             stats.get("processed", stats["discovered"]), time.time(), run_id),
         )
 
     def _upsert_page(self, url: str, page: ExtractedPage, source: str, etag=None, last_modified=None,
@@ -62,9 +123,18 @@ class CrawlPipeline:
         now = time.time()
         h = page.content_hash
         dup = self.db.one("SELECT url FROM pages WHERE content_hash=? AND url!=? AND status='ok'", (h, url))
+        replaced = False
         if dup:
-            self.db.execute("INSERT OR REPLACE INTO url_aliases (alias, url) VALUES (?, ?)", (url, dup["url"]))
-            return "duplicate"
+            # Keep one copy, chosen by URL (shortest, then alphabetical) so the result doesn't depend
+            # on which copy finished extracting first.
+            if (len(dup["url"]), dup["url"]) <= (len(url), url):
+                self.db.execute("INSERT OR REPLACE INTO url_aliases (alias, url) VALUES (?, ?)", (url, dup["url"]))
+                return "duplicate"
+            with self.db.tx() as c:  # the new URL is the better one: demote the stored copy to an alias
+                c.execute("DELETE FROM pages WHERE url=?", (dup["url"],))
+                c.execute("UPDATE url_aliases SET url=? WHERE url=?", (url, dup["url"]))
+                c.execute("INSERT OR REPLACE INTO url_aliases (alias, url) VALUES (?, ?)", (dup["url"], url))
+            replaced = True
         old = self.db.one("SELECT content_hash, first_seen FROM pages WHERE url=?", (url,))
         changed = not old or old["content_hash"] != h
         sections_json = json.dumps([{"heading": s.heading, "blocks": [asdict(b) for b in s.blocks]} for s in page.sections])
@@ -81,6 +151,8 @@ class CrawlPipeline:
             (url, page.title, page.text, sections_json, h, etag, last_modified, lastmod_sitemap, page.lang, source,
              old["first_seen"] if old else now, now, now),
         )
+        if replaced:
+            return "duplicate"  # same content as before, now stored under the better URL
         return "changed" if changed else "unchanged"
 
     # ------------------------------------------------------------------ discovery
@@ -117,71 +189,116 @@ class CrawlPipeline:
         mode = "urls" if urls else "full"
         run_id = self._new_run(trigger, mode)
         self.running = run_id
-        stats = dict(discovered=0, fetched=0, changed=0, unchanged=0, duplicates=0, removed=0, blocked=0, failed=0)
+        stats = dict(discovered=0, fetched=0, changed=0, unchanged=0, duplicates=0, removed=0, blocked=0, failed=0,
+                     processed=0)
         fetcher = Fetcher(self.s.user_agent, self.s.crawl_concurrency, self.s.crawl_delay_s,
                           self.s.request_timeout_s, transport=self.transport)
+        pool: Executor | None = None
         try:
             if urls:
                 targets = {normalize_url(u): None for u in urls}
+                ordered = list(targets.items())  # the admin chose these: keep their order
                 complete = False
             else:
+                self._progress(run_id, "discovering", stats, force=True)
                 targets, complete = await self.discover(fetcher, run_id)
+                ordered = prioritize(targets, self.s.priority_patterns)
             stats["discovered"] = len(targets)
             if not targets:
                 self._finish(run_id, "failed", stats, None,
                              "No URLs discovered (sitemap unreachable or blocked). Live index unchanged.")
                 return run_id
+            self._progress(run_id, "downloading", stats, force=True)
 
-            processed: set[str] = set()
+            pool = self._extract_pool()
+            loop = asyncio.get_running_loop()
+            extract_slots = asyncio.Semaphore(2 * self._n_extract_workers() + self.s.crawl_concurrency)  # bounds memory held
+            extract_tasks: list[asyncio.Task] = []
+            seen_final: set[str] = set()
+            queue: asyncio.Queue[tuple[str, str | None]] = asyncio.Queue()
+            for item in ordered:
+                queue.put_nowait(item)
 
-            async def one(url: str, lastmod: str | None) -> None:
+            def done_one() -> None:
+                stats["processed"] += 1
+                self._progress(run_id, "downloading", stats)
+
+            async def extract_one(url: str, final: str, res, lastmod: str | None) -> None:
+                try:
+                    try:
+                        if pool is not None:
+                            page = await loop.run_in_executor(pool, extract_document, res.body, res.content_type, final)
+                        else:
+                            page = await asyncio.to_thread(extract_document, res.body, res.content_type, final)
+                    except Exception as e:  # malformed document
+                        stats["failed"] += 1
+                        self._err(run_id, url, "extract_error", repr(e))
+                        return
+                    if page is None:
+                        self._err(run_id, url, "skipped", f"content-type {res.content_type}")
+                        return
+                    if page.noindex or not page.sections:
+                        self._err(run_id, url, "skipped", "noindex or empty page")
+                        return
+                    canonical = normalize_url(page.canonical) if page.canonical else final
+                    if canonical != final and self.policy.allowed(canonical)[0]:
+                        self.db.execute("INSERT OR REPLACE INTO url_aliases (alias, url) VALUES (?, ?)",
+                                        (final, canonical))
+                        final = canonical
+                    if final in seen_final:  # e.g. a redirect and its target both listed in the sitemap
+                        stats["duplicates"] += 1
+                        return
+                    seen_final.add(final)
+                    outcome = self._upsert_page(final, page, "crawl", res.etag, res.last_modified, lastmod)
+                    stats[{"changed": "changed", "unchanged": "unchanged", "duplicate": "duplicates"}[outcome]] += 1
+                finally:
+                    extract_slots.release()
+                    done_one()
+
+            async def fetch_one(url: str, lastmod: str | None) -> bool:
+                """Download one URL. Returns True if it was handed to extraction (which then counts it)."""
                 prev = self.db.one("SELECT etag, last_modified FROM pages WHERE url=? AND status='ok'", (url,))
                 res = await fetcher.fetch(url, prev["etag"] if prev else None, prev["last_modified"] if prev else None)
                 if res.kind == "not_modified":
                     stats["unchanged"] += 1
                     self.db.execute("UPDATE pages SET last_fetched=? WHERE url=?", (time.time(), url))
-                    return
+                    return False
                 if res.kind != "ok":
                     stats["blocked" if res.kind == "blocked" else "failed"] += 1
                     if res.kind == "not_found":
                         self.db.execute("UPDATE pages SET status='removed' WHERE url=?", (url,))
                     self._err(run_id, url, res.kind, res.detail or f"HTTP {res.status}")
-                    return
+                    return False
                 final = normalize_url(res.final_url or url)
                 if final != url:
                     ok, why = self.policy.allowed(final)
                     if not ok:
                         self._err(run_id, url, "redirect_excluded", f"redirects to {final}: {why}")
-                        return
+                        return False
                     self.db.execute("INSERT OR REPLACE INTO url_aliases (alias, url) VALUES (?, ?)", (url, final))
                 stats["fetched"] += 1
-                try:
-                    if res.content_type == "application/pdf" or final.lower().endswith(".pdf"):
-                        page = extract_pdf(res.body, title_hint=final.rsplit("/", 1)[-1])
-                    elif "html" in res.content_type or not res.content_type:
-                        page = extract_html(res.body)
-                    else:
-                        self._err(run_id, url, "skipped", f"content-type {res.content_type}")
-                        return
-                except Exception as e:  # malformed document
-                    stats["failed"] += 1
-                    self._err(run_id, url, "extract_error", repr(e))
-                    return
-                if page.noindex or not page.sections:
-                    self._err(run_id, url, "skipped", "noindex or empty page")
-                    return
-                canonical = normalize_url(page.canonical) if page.canonical else final
-                if canonical != final and self.policy.allowed(canonical)[0]:
-                    self.db.execute("INSERT OR REPLACE INTO url_aliases (alias, url) VALUES (?, ?)", (final, canonical))
-                    final = canonical
-                if final in processed:  # e.g. a redirect and its target both listed in the sitemap
-                    stats["duplicates"] += 1
-                    return
-                processed.add(final)
-                outcome = self._upsert_page(final, page, "crawl", res.etag, res.last_modified, lastmod)
-                stats[{"changed": "changed", "unchanged": "unchanged", "duplicate": "duplicates"}[outcome]] += 1
+                await extract_slots.acquire()
+                extract_tasks.append(asyncio.create_task(extract_one(url, final, res, lastmod)))
+                return True
 
-            await asyncio.gather(*(one(u, lm) for u, lm in targets.items()))
+            async def download_worker() -> None:
+                while True:
+                    try:
+                        url, lastmod = queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        return
+                    handed_off = False
+                    try:
+                        handed_off = await fetch_one(url, lastmod)
+                    except Exception as e:
+                        stats["failed"] += 1
+                        self._err(run_id, url, "error", repr(e))
+                    if not handed_off:
+                        done_one()
+
+            await asyncio.gather(*(download_worker() for _ in range(max(1, self.s.crawl_concurrency))))
+            await asyncio.gather(*extract_tasks)
+            self._progress(run_id, "indexing", stats, force=True)
 
             if complete:  # only trust removals when every sitemap was read
                 live_urls = {r["url"] for r in self.db.all("SELECT url FROM pages WHERE status='ok' AND source='crawl'")}
@@ -200,6 +317,8 @@ class CrawlPipeline:
             self._finish(run_id, "failed", stats, None, repr(e))
         finally:
             await fetcher.close()
+            if pool is not None:
+                pool.shutdown(wait=False, cancel_futures=True)
             self.running = None
         return run_id
 

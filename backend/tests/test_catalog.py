@@ -28,5 +28,7 @@ def test_group_questions_get_a_list_of_matching_products():
 
 def test_specific_and_aspect_questions_keep_the_normal_answer():
     for q in ["agri business loan", "home loan documents", "What is the home loan interest rate?",
-              "How do I apply for an agri loan?", "home loan ke liye kaun se documents chahiye?", "Tell me about loans"]:
+              "How do I apply for an agri loan?", "home loan ke liye kaun se documents chahiye?"]:
         assert catalog.match(q, PRODUCTS) is None, q
+    # a broad "tell me about loans" gets the list, each product tappable
+    assert catalog.match("Tell me about loans", PRODUCTS)

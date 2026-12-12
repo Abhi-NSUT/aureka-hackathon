@@ -308,6 +308,8 @@ def clarify_suitable(question: str, cat: dict[str, set[str]], lang: str) -> dict
     if not asked:
         kind = re.search(r"\b(account|card|loan|deposit)s?\b", question.lower())  # "which account..."
         of_kind = [p for p in cat if kind and kind.group(1) in p]
+        if not of_kind and re.search(r"\b(save|saving|savings|invest|investment|bachat|bacha|nivesh)\b|बचत|निवेश", question.lower()):
+            of_kind = [p for p in cat if re.search(r"account|deposit", p)]       # saving money: accounts and deposits
         types = (of_kind if len(of_kind) >= 2 else list(cat))[:4]
         if len(types) < 2:
             return None

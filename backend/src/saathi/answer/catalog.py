@@ -28,7 +28,7 @@ ASPECTS = {"rate", "interest", "fee", "charge", "charges", "document", "document
 GENERIC = {"bank", "offer", "give", "dete", "deta", "milta", "milte", "milega", "available", "have", "provide",
            "get", "chahiye", "lena", "liye", "option", "options", "type", "types", "kind", "kinds", "list", "all",
            "which", "what", "kaun", "kaunsa", "konse", "kaunse", "new", "best", "good"}
-LIST_RX = re.compile(r"\b(types? of|kinds? of|list (of|all)|what (all |other )?(\w+ ){0,2}(loans|accounts|cards|deposits)|"
+LIST_RX = re.compile(r"\b(tell me about (your |the )?(loans|accounts|cards|deposits)|types? of|kinds? of|list (of|all)|what (all |other )?(\w+ ){0,2}(loans|accounts|cards|deposits)|"
                      r"which (\w+ ){0,2}(loans|accounts|cards|deposits)|(loans|accounts|cards|deposits) (do you|does the bank|are) "
                      r"(offer|have|available)|kaun ?kaun|kaun ?se|konse|kaunse|options)\b|(कौन ?कौन|कौन से|प्रकार)", re.I)
 OFFER_RX = re.compile(r"\b(do you (offer|have|give|provide)|does the bank (offer|have|give)|is there (a|an|any)|are there( any)?|"
@@ -45,6 +45,42 @@ LEAD = {"en": "The bank's website lists these {kinds}:", "hinglish": "Bank ki we
 TAIL = {"en": "Ask about any one of them for its rates, documents or eligibility.",
         "hinglish": "Kisi ek ke rates, documents ya eligibility ke baare mein poochiye.",
         "hi": "किसी एक की दरें, दस्तावेज़ या पात्रता के बारे में पूछें।"}
+
+
+TELL = {"en": "Tell me about {t}", "hinglish": "{t} ke baare mein batao", "hi": "{t} के बारे में बताइए"}
+ASK_ONE = {"en": "Which one would you like to know more about?", "hinglish": "Kiske baare mein aur jaanna hai?",
+           "hi": "आप किसके बारे में और जानना चाहेंगे?"}
+NO_RANKING = {"en": "The website doesn't rank its products against each other, and the best choice depends on your needs. "
+                    "Pick one to see its rates, charges and eligibility:",
+              "hinglish": "Website products ki ranking nahi deti, aur sahi choice aapki zaroorat par nirbhar hai. "
+                          "Kisi ek ko chuniye, uske rates, charges aur eligibility dekhne ke liye:",
+              "hi": "वेबसाइट प्रोडक्ट्स की रैंकिंग नहीं देती, और सही चुनाव आपकी ज़रूरत पर निर्भर है। "
+                    "दरें, शुल्क और पात्रता देखने के लिए किसी एक को चुनें:"}
+
+
+def options(products: list["Product"], lang: str, n: int = 4) -> list[dict]:
+    """Tappable follow-ups, one per product."""
+    return [{"label": p.title, "message": TELL[lang].format(t=p.title)} for p in products[:n]]
+
+
+def of_kind(question: str, products: list["Product"], limit: int = 4, vocab: set[str] | None = None) -> list["Product"]:
+    """The products of the one kind a vague question asks about ("which credit card", "which loan is cheapest"),
+    best matches for its other words first; [] if it names no kind, or several."""
+    toks = set(normalize_query(question, vocab))
+    asked = {KINDS[t] for t in toks if t in KINDS}
+    if len(asked) != 1:
+        return []
+    kind = asked.pop()
+    quals = {q for q in toks - KINDS.keys() - STOPWORDS - META_WORDS - ASPECTS - GENERIC if len(q) > 2 and not q.isdigit()}
+    same = [p for p in products if p.kind == kind]
+    found = [p for p in same if quals & p.tokens] or same
+    found.sort(key=lambda p: (-len(quals & p.tokens), p.depth, p.title))
+    seen, picked = set(), []
+    for p in found:
+        if p.title.lower() not in seen:
+            seen.add(p.title.lower())
+            picked.append(p)
+    return picked[:limit] if len(picked) >= 2 else []
 
 
 @dataclass
@@ -72,7 +108,7 @@ def build(pages: list[tuple[str, str, str]]) -> list[Product]:
     for url, title, text in pages:
         path = re.sub(r"https?://[^/]+", "", url).rstrip("/")
         segs = [s for s in path.lower().split("/") if s]
-        if len(segs) < 2 or SKIP_RX.search(path):
+        if len(segs) < 2 or SKIP_RX.search(path) or re.search(r"\.(pdf|docx?|xlsx?)$", path, re.I):  # documents, not products
             continue
         words = set(re.findall(r"[a-z]+", " ".join(segs[-2:]) + " " + title.lower()))
         kinds = {KINDS[w] for w in words if w in KINDS}

@@ -214,3 +214,44 @@ def test_reranker_reorders_but_keeps_some_weight_on_the_first_stage():
     hits = [Hit(Chunk(id=u, url=u, title=t, section=t, text=t, ord=0), 1, 1, 1, 1)
             for u, t in [("a", "Fixed deposit"), ("b", "Current account"), ("c", "Tractor loan for farmers")]]
     assert [h.chunk.url for h in r.rerank("kisaan ke liye loan", hits)][0] == "c"
+
+
+NESTED = [("https://b.in/loans/home-loan", "Home Loan", "Buy or build your home."),
+          ("https://b.in/loans/personal-loan", "Personal Loan", "Funds for any need."),
+          ("https://b.in/loans/gold-loan", "Gold Loan", "Loan against gold."),
+          ("https://b.in/accounts/savings-account", "Savings Account", "Save and earn interest."),
+          ("https://b.in/deposits/fixed-deposit", "Fixed Deposit", "Earn assured returns.")]
+
+
+@pytest.fixture
+def cat_engine(engine):
+    from saathi.answer import catalog
+    engine._product_list = lambda: catalog.build(NESTED)
+    return engine
+
+
+def test_vague_questions_get_tappable_options_instead_of_a_guess(cat_engine):
+    engine = cat_engine
+    a = engine.answer("v1", "Which loan is cheapest?")             # the site does not rank products
+    assert a.outcome == "clarify" and not a.citations and len(a.clarify["options"]) >= 2
+    a = engine.answer("v2", "Is a home loan or personal loan better for renovation?")
+    assert a.intent == "advice" and a.clarify["options"][0]["label"].startswith("Compare")
+    a = engine.answer("v3", "I want to save money, what should I do?")
+    labels = " ".join(o["label"].lower() for o in a.clarify["options"])
+    assert "loan" not in labels and ("deposit" in labels or "account" in labels)
+    a = engine.answer("v4", "How much will I earn?")
+    assert a.calculator and a.calculator["type"] == "fd"
+
+
+def test_product_lists_offer_each_product_as_a_follow_up(cat_engine):
+    engine = cat_engine
+    a = engine.answer("l1", "Tell me about loans")
+    assert a.clarify and all(o["message"].startswith("Tell me about") for o in a.clarify["options"])
+    assert engine.answer("l2", "What is the home loan interest rate?").clarify is None    # specific: no menu
+
+
+def test_a_fraud_question_keeps_its_guidance_and_named_products_keep_their_page(cat_engine):
+    a = cat_engine.answer("f1", "Someone called asking for my OTP, what should I do?")
+    assert a.outcome != "clarify" and a.citations
+    a = cat_engine.answer("f2", "How much do I earn if I keep money in a fixed deposit?")
+    assert not a.calculator and a.citations

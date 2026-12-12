@@ -21,6 +21,9 @@ HINGLISH_MARKERS = {
     "par", "pe", "hum", "aap", "tum", "jaankari", "jankari", "kripya", "plz",
 }
 
+# Markers that are also English words or common abbreviations: they count only next to a clearly Hindi word.
+AMBIGUOUS_MARKERS = {"me", "h", "ho", "par", "pe", "ya", "ye", "kar", "wo", "plz", "hum", "tum"}
+
 # Hindi / Hinglish -> English search terms (as used on bank web pages).
 GLOSSARY: dict[str, str] = {
     # Roman Hindi
@@ -147,6 +150,8 @@ def detect_language(text: str) -> str:
     toks = [t for t in tokenize(text) if t.isalpha()]
     if not toks:
         return "en"
+    if not any(t in HINGLISH_MARKERS and t not in AMBIGUOUS_MARKERS for t in toks):
+        return "en"  # "tell me about cards", "pay my bill" are English: "me", "pay" alone are not Hindi
     hits = sum(1 for t in toks if t in HINGLISH_MARKERS)
     if hits >= 2 or (len(toks) <= 4 and hits >= 1) or hits / len(toks) >= 0.2:
         return "hinglish"

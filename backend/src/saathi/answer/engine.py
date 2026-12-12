@@ -68,6 +68,10 @@ TITLE_GENERIC = {"interest", "rate", "rates", "au", "bank", "small", "finance", 
                  "annum", "applicable", "online", "apply", "latest", "year", "years", "month", "months", "day", "days"}
 NEGATION_RX = re.compile(r"\b(no|not|never|without|nahi|nahin|na|bina)\b|n't|(नहीं|बिना)", re.I)
 FIND_RX = re.compile(r"\b(where (can|do|would) i (find|get|see|check)|where is|link (to|for)|kahan (milega|milegi|milenge|hai|dekhein|dekhu)|kidhar)\b|कहाँ", re.I)
+SAVE_INVEST_RX = re.compile(r"\b(save|saving|savings|invest|investment|bachat|bachana|nivesh)\b|बचत|निवेश", re.I)
+SUPERLATIVE_RX = re.compile(r"\b(cheapest|lowest|highest|best|top|sabse|sasta)\b|सबसे", re.I)
+COMPARE_LABEL = {"en": "Compare {a} and {b}", "hinglish": "{a} aur {b} ki tulna", "hi": "{a} और {b} की तुलना"}
+COMPARE_ASK = {"en": "Compare {a} and {b}", "hinglish": "{a} aur {b} mein kya antar hai?", "hi": "{a} और {b} में क्या अंतर है?"}
 CONTACT_QUERY = "customer care contact grievance complaint"
 
 
@@ -325,13 +329,22 @@ class AnswerEngine:
                                self._default_suggestions(lang), warnings, search_query))
         if intent == Intent.OUT_OF_SCOPE:
             intent = Intent.INFO
+        if intent == Intent.INFO and SUPERLATIVE_RX.search(text) and not products_in(text):
+            # "Which loan is cheapest?": the website doesn't rank products; ask which one to look at
+            prods = product_list.of_kind(text, self._product_list(), vocab=idx.vocab)
+            if prods:
+                ask = {"question": product_list.ASK_ONE[lang], "asks": "product", "options": product_list.options(prods, lang)}
+                return done(Answer(aid, self._join(warnings, product_list.NO_RANKING[lang]), [], intent.value, lang,
+                                   "clarify", round(conf, 3), [], warnings, search_query, clarify=ask))
         if intent == Intent.INFO and not COMPARE_RX.search(text):
             listed = product_list.match(text, self._product_list(), vocab=idx.vocab)
             if listed:
                 kind, prods = listed
                 cites = [Citation(i + 1, p.url, p.title, "", p.blurb) for i, p in enumerate(prods)]
+                ask = {"question": product_list.ASK_ONE[lang], "asks": "product", "options": product_list.options(prods, lang)}
                 ans = Answer(aid, self._join(warnings, product_list.render(kind, prods, lang)), cites, intent.value, lang,
-                             "answered", round(max(conf, 0.7), 3), [p.title for p in prods[:3]], warnings, search_query)
+                             "answered", round(max(conf, 0.7), 3), [p.title for p in prods[:3]], warnings, search_query,
+                             clarify=ask)
                 turns.append(Turn(text, search_query, [kind], [p.url for p in prods]))
                 return done(ans)
 
@@ -405,12 +418,27 @@ class AnswerEngine:
             parts.append(t(Intent.ADVICE, lang))
         parts.append(body)
         clarify = None
-        if intent == Intent.ADVICE and SUITABLE_RX.search(text):
+        named = products_in(text)
+        prods = (product_list.of_kind(text, self._product_list(), vocab=idx.vocab)
+                 if intent == Intent.ADVICE and not named else [])
+        if intent == Intent.ADVICE and len(named) >= 2:
+            # "FD or RD?": offer the side-by-side comparison and each product on its own
+            a, b = named[:2]
+            clarify = {"question": product_list.ASK_ONE[lang], "asks": "compare", "options": [
+                {"label": COMPARE_LABEL[lang].format(a=a, b=b), "message": COMPARE_ASK[lang].format(a=a, b=b)},
+                *({"label": x[0].upper() + x[1:], "message": product_list.TELL[lang].format(t=x)} for x in (a, b))]}
+        elif prods:
+            # "Which credit card should I take?": the bank's own products of that kind to choose from
+            clarify = {"question": product_list.ASK_ONE[lang], "asks": "product", "options": product_list.options(prods, lang)}
+            parts = [*warnings, t(Intent.ADVICE, lang)]
+            cites, table, outcome = [], None, "clarify"
+        elif intent == Intent.ADVICE and (SUITABLE_RX.search(text) or (not named and SAVE_INVEST_RX.search(text))):
             clarify = clarify_suitable(text + " " + " ".join(normalize_query(text)), self._product_catalog(), lang)
             if clarify and clarify.get("asks") == "type":
                 # no product named yet: quoting a random page would be noise, just ask
                 parts = [*warnings, t(Intent.ADVICE, lang)]
                 cites, table, outcome = [], None, "clarify"
+        if intent == Intent.ADVICE:
             parts.append(clarify["question"] if clarify else t("clarify_advice", lang))
         elif intent == Intent.INFO and not extra and not compared and outcome != "routed":
             clarify = clarify_ambiguous(text, self._product_catalog(), lang)

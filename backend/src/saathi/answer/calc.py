@@ -22,6 +22,9 @@ CALC_WORD_RX = re.compile(r"calculat|calculator|\bhisab\b|\bhisaab\b|गणन�
 FD_RETURN_RX = re.compile(
     r"maturity|kitna milega|kitne milenge|kitna banega|how much (will|would|do) i (get|earn|receive)|"
     r"\breturns?\b|interest (will|would) i (get|earn)|byaa?j kitna|कितना मिलेगा|परिपक्वता", re.I)
+EARN_RX = re.compile(r"how much (will|would|can|do) i (earn|make)|(interest|returns?) (will|would|can) i (earn|get)|"
+                     r"kitna kama|kitni kamai|kitna byaa?j milega|कितना कमा|कितना ब्याज मिलेगा", re.I)
+PRODUCT_WORD_RX = re.compile(r"saving|account|loan|card|deposit|\bfd\b|\brd\b|cashback|reward|khata|खाता|लोन|कार्ड|जमा", re.I)
 HOW_MUCH_RX = re.compile(r"how much|kitni|kitna|कितनी|कितना", re.I)
 
 AMOUNT_RX = re.compile(
@@ -58,6 +61,9 @@ def detect(text: str) -> str | None:
         return "emi"
     if CALC_WORD_RX.search(text):
         return "any"
+    # "How much will I earn?" with no product named: the deposit calculator, not a random rate page
+    if EARN_RX.search(text) and not PRODUCT_WORD_RX.search(text):
+        return "fd"
     return None
 
 

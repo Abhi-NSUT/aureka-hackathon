@@ -50,6 +50,7 @@ RULES: list[tuple[Intent, re.Pattern]] = [
                            r"\b(card|account|khata)\b.{0,15}\b(band kar(o|do|na)|block kar(o|do))\b|"
                            r"\b(do it for me|kar do|kar dijiye|karwa do)\b")),
     (Intent.PROBLEM, R(INCIDENT_RX.pattern + "|" + TROUBLE_RX.pattern)),
+    (Intent.ADVICE, R(r"\bbetter (for|option)\b|\b(or|ya)\b[^?]{0,40}\b(better|behtar|accha|achha)\b|बेहतर")),
     (Intent.ADVICE, R(r"\b(suitable for me|best for me|right for me|should i|recommend|which (one )?(is )?(better|best) for me|where (should|to) i invest|mere liye (kaun|kaunsa|konsa|best|sahi)|mujhe kaunsa|kya lena chahiye|invest kar(u|un|na))\b|"
                       r"(मेरे लिए|मुझे).{0,20}(कौन ?सा|कौनसी|कौन सी).{0,20}(सही|अच्छा|बेहतर|लेना)|(कौन ?सा|कौन सी).{0,25}(सही|बेहतर) (है|रहेगा|रहेगी)")),
     (Intent.GREETING, R(r"^\s*(hi|hello|hey|namaste|namaskar|hii+|good (morning|afternoon|evening)|नमस्ते|नमस्कार|thanks?|thank you|shukriya|dhanyavad|धन्यवाद)[\s!.?।]*$")),

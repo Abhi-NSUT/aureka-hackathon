@@ -161,3 +161,27 @@ def test_rate_questions_quote_the_rate_table_not_prose_about_rates(settings, db,
     a = AnswerEngine(settings, db, store).answer("r1", "What is the savings account interest rate?")
     assert "2.50%" in a.text and "6.50%" in a.text          # the table, even though its heading holds a date
     assert "attractive" not in a.text and "policy" not in a.text   # not the prose that only talks about rates
+
+
+def test_rate_question_uses_the_products_own_rate_page_unless_a_variant_is_named(settings, db, tmp_path):
+    from saathi.index.embeddings import LocalEmbedder
+    from saathi.index.store import IndexStore
+    from saathi.ingest.pipeline import CrawlPipeline
+
+    def page(slug, title, body):
+        (tmp_path / f"{slug}.html").write_text(
+            f'<html><head><title>{title}</title><link rel="canonical" href="https://bank.example/{slug}"></head>'
+            f"<body><main><h1>{title}</h1>{body}</main></body></html>")
+    page("fixed-deposit-interest-rates", "Fixed Deposit Interest Rates",
+         "<h2>Rates</h2><table><tr><th>Tenure</th><th>Rate</th></tr><tr><td>1 year</td><td>7.10%</td></tr>"
+         "<tr><td>2 years</td><td>7.00%</td></tr><tr><td>3 years</td><td>7.40%</td></tr></table>")
+    page("tax-saver-fd", "Tax Saver Fixed Deposit",
+         "<p>The tax saver fixed deposit interest rate for senior citizens is attractive.</p>"
+         "<p>Senior citizens get a higher fixed deposit interest rate on the tax saver fixed deposit: 7.25%.</p>")
+    store = IndexStore(db, LocalEmbedder())
+    CrawlPipeline(settings, db, store).import_dir(tmp_path)
+    e = AnswerEngine(settings, db, store)
+    a = e.answer("v1", "What is the fixed deposit interest rate for senior citizens?")
+    assert a.citations[0].url.endswith("/fixed-deposit-interest-rates") and "7.10%" in a.text
+    b = e.answer("v2", "What is the tax saver FD interest rate?")
+    assert b.citations[0].url.endswith("/tax-saver-fd")                  # a variant asked for by name

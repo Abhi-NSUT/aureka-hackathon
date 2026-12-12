@@ -52,6 +52,11 @@ ACTION_RX = re.compile(r"\b(block|unblock|freeze|activate|deactivate|cancel|clos
 # Questions whose answer is a figure: sections with numbers and tables should win over prose about them.
 QUANT_RX = re.compile(r"\b(rates?|interest|byaj|fees?|charges?|balance|minimum|cost|price|kitna|kitni|kitne|emi|penalty|amb|yield|mclr)\b|(ब्याज|शुल्क|कितना|कितनी|दर)", re.I)
 MONEY_RX = re.compile(r"\b(rates?|interest|byaj|fees?|charges?|balance|cost|price|emi|penalty|amb|yield|mclr)\b|(ब्याज|शुल्क|दर)", re.I)
+RATE_Q_RX = re.compile(r"\b(rates?|interest|byaj|roi)\b|(ब्याज|दर)", re.I)
+# Title words that say nothing about which variant of a product a page is about.
+TITLE_GENERIC = {"interest", "rate", "rates", "au", "bank", "small", "finance", "for", "of", "the", "and", "on", "in",
+                 "amount", "amounts", "lesser", "less", "than", "crore", "crores", "lakh", "upto", "up", "to", "pa",
+                 "annum", "applicable", "online", "apply", "latest", "year", "years", "month", "months", "day", "days"}
 FIND_RX = re.compile(r"\b(where (can|do|would) i (find|get|see|check)|where is|link (to|for)|kahan (milega|milegi|milenge|hai|dekhein|dekhu)|kidhar)\b|कहाँ", re.I)
 CONTACT_QUERY = "customer care contact grievance complaint"
 
@@ -281,6 +286,7 @@ class AnswerEngine:
         hits = idx.search(search_query, k=self.s.top_k, extra_terms=extra)
         conf = self._confidence(hits)
         hits = self._prefer_named_product(hits, " ".join([search_query, *extra]), idx.vocab)
+        hits = self._lead_with_rate_page(hits, text, search_query, idx)
 
         if intent == Intent.OUT_OF_SCOPE and conf < 0.6:
             return done(Answer(aid, t(Intent.OUT_OF_SCOPE, lang), [], intent.value, lang, "refused", conf,
@@ -457,6 +463,49 @@ class AnswerEngine:
         if now - getattr(self, "_gap_purge", 0) > 3600:
             self._gap_purge = now
             self.db.execute("DELETE FROM content_gaps WHERE ts < ?", (now - self.s.gap_retention_days * 86400,))
+
+    @staticmethod
+    def _lead_with_rate_page(hits: list[Hit], question: str, search_query: str, idx) -> list[Hit]:
+        """'FD rate for senior citizens?': answer from the product's own rate page (title names the product
+        and "interest rate", and no variant such as bulk, green or tax saver), not from a variant's page
+        that happens to match more words. Skipped when the question itself names a variant."""
+        if not RATE_Q_RX.search(question) or not hits:
+            return hits
+        named = products_in(question + " " + search_query)
+        if len(named) != 1:
+            return hits
+        prod = set(_doc_tokens(named[0]))
+        q_toks = set(_doc_tokens(search_query)) | set(_doc_tokens(question))
+        asked = {w for w in q_toks - prod - TITLE_GENERIC - META_WORDS - STOPWORDS
+                 if w.isalpha() and len(w) > 2}  # e.g. {"tax", "saver"}
+        pages = {(c.url, frozenset(_doc_tokens(c.title))) for c in idx.chunks}
+        pages = [(url, tt) for url, tt in pages if prod <= tt]
+        # a variant asked for by name ("tax saver FD"): the product page whose title carries those words
+        named_variant = max(pages, key=lambda p: (len(p[1] & asked), -len(p[0])), default=None)
+        variant = bool(named_variant and named_variant[1] & asked - {"senior", "citizen"})
+        if variant:
+            best, best_extra = named_variant[0], 0
+        else:  # the product's own rate page: "interest rate" in the title and no variant words
+            best, best_extra = None, 99
+            for url, tt in pages:
+                if not tt & {"interest", "rate"}:
+                    continue
+                extra = len({w for w in tt - prod - TITLE_GENERIC - q_toks if w.isalpha()})
+                if extra < best_extra or (extra == best_extra and best and len(url) < len(best)):
+                    best, best_extra = url, extra
+        if best is None or best_extra > 1 or hits[0].chunk.url == best:
+            return hits
+        page = [(i, c) for i, c in enumerate(idx.chunks) if c.url == best]
+        # rate tables first; among them, the one matching the question best (the "senior citizen" table)
+        def rows(c):
+            return sum(1 for ln in c.text.split("\n") if " | " in ln and "%" in ln)
+        page.sort(key=lambda ic: (rows(ic[1]) < 3, -len(q_toks & idx.token_sets[ic[0]]), -rows(ic[1])))
+        lead = [Hit(c, hits[0].score, 1.0, 1.0, max(h.coverage for h in hits)) for _, c in page[:2]]
+        rest = [h for h in hits if h.chunk.url != best]
+        if variant:  # the product's other pages (its general rate table) must not answer for the variant
+            siblings = {url for url, _ in pages}
+            rest = [h for h in rest if h.chunk.url not in siblings]
+        return lead + rest
 
     @staticmethod
     def _prefer_named_product(hits: list[Hit], query: str, vocab: set[str]) -> list[Hit]:
@@ -697,9 +746,9 @@ class AnswerEngine:
                     elif len(rows) > 4:  # a big table: keep the header and the rows naming what was asked
                         row_toks = [set(_doc_tokens(x[0])) for x in rows]
                         rare = {tk for tk in q if 0 < sum(tk in rt for rt in row_toks) <= len(rows) // 2}
-                        hit = [x for x, rt in zip(rows, row_toks) if rare & rt]
+                        hit = [x for x, rt in zip(rows[1:], row_toks[1:]) if rare & rt]  # the header alone is no match
                         if hit:
-                            cur, sc = [rows[0]] + [x for x in hit if x is not rows[0]], sc + 0.3
+                            cur, sc = [rows[0]] + hit, sc + 0.3
                     if quant:
                         # look at each line's own text: a date in the section heading is not a figure
                         own = [x[0][len(x[1]) + 2:] if x[1] and x[0].startswith(x[1] + ": ") else x[0] for x in cur]

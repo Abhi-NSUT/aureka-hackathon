@@ -226,6 +226,10 @@ class AnswerEngine:
                          else Sessions(settings.session_ttl_s))
         self._catalog: tuple[int | None, dict[str, set[str]]] = (None, {})
         self.question_embedder = None  # semantic cache; loaded on first use
+        self.reranker = None
+        if settings.rerank:
+            from ..index.rerank import make_reranker
+            self.reranker = make_reranker(settings)
 
     # ------------------------------------------------------------------ public
     def answer(self, session_id: str, message: str, lang: str | None = None) -> Answer:
@@ -291,7 +295,11 @@ class AnswerEngine:
             search_query += " grievance redressal complaint"
         if intent == Intent.TRANSACTION:  # weight the action ("block", "close") over the object
             extra = extra + [v for v in ACTION_RX.findall(text.lower())] * 2
-        hits = idx.search(search_query, k=self.s.top_k, extra_terms=extra)
+        if self.reranker is not None:
+            hits = idx.search(search_query, k=self.s.rerank_candidates, extra_terms=extra)
+            hits = self.reranker.rerank(text if not turns else search_query, hits)[: self.s.top_k]
+        else:
+            hits = idx.search(search_query, k=self.s.top_k, extra_terms=extra)
         conf = self._confidence(hits)
         hits = self._prefer_named_product(hits, " ".join([search_query, *extra]), idx.vocab)
         if intent in (Intent.INFO, Intent.OUT_OF_SCOPE):  # problems and requests need the help page, not the product page

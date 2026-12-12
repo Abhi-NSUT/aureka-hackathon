@@ -199,3 +199,18 @@ def test_a_loan_question_is_answered_from_a_loan_page(tmp_path):
     out = AnswerEngine._match_product_kind(hits, "kisaan ke liye loan")
     assert out[0].chunk.url.endswith("tractor-loan")
     assert AnswerEngine._match_product_kind(hits, "agri business") == hits   # no product kind named: unchanged
+
+
+def test_reranker_reorders_but_keeps_some_weight_on_the_first_stage():
+    from saathi.index.rerank import Reranker
+    from saathi.index.store import Hit
+    from saathi.ingest.chunker import Chunk
+
+    class Model:
+        def rerank(self, query, docs, batch_size=16):
+            return [5.0 if "tractor" in d.lower() else 0.0 for d in docs]
+    r = Reranker.__new__(Reranker)
+    r.model, r.keep_weight = Model(), 0.5
+    hits = [Hit(Chunk(id=u, url=u, title=t, section=t, text=t, ord=0), 1, 1, 1, 1)
+            for u, t in [("a", "Fixed deposit"), ("b", "Current account"), ("c", "Tractor loan for farmers")]]
+    assert [h.chunk.url for h in r.rerank("kisaan ke liye loan", hits)][0] == "c"

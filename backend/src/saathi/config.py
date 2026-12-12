@@ -86,6 +86,11 @@ class Settings(BaseSettings):
     chunk_words: int = 220
     chunk_overlap_words: int = 40
     top_k: int = 6
+    # Optional cross-encoder re-ranking of the top `rerank_candidates` passages (free local multilingual model).
+    rerank: bool = False
+    rerank_model: str = "BAAI/bge-reranker-v2-m3-int8"
+    rerank_candidates: int = 20
+    rerank_keep_weight: float = 0.5   # how much the first-stage order still counts (0 = re-ranker only)
     min_confidence: float = 0.35
 
     # API

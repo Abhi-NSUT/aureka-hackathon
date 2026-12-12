@@ -133,6 +133,11 @@ Set in `backend/.env` (see `.env.example`):
 - `SAATHI_EMBED_PROVIDER=fastembed`: meaning-based search vectors. On the AU pages it found the right page more often
   for new wording (26/28 vs 25/28) but quoted the figure less often (23/28 vs 25/28), and the demo benchmark fell to
   95.5%, so the default stays the hashed n-gram vectors.
+- `SAATHI_RERANK=true`: re-orders the top 20 passages with a multilingual cross-encoder
+  (`BAAI/bge-reranker-v2-m3-int8`, ~570 MB). Tested 2026-12-12 against the default: the figure appeared in more AU answers
+  (18/18 vs 17/18; new wording 10/10 vs 8/10), but the right page was found less often (16/18 vs 18/18), cross-language
+  consistency fell (68% vs 84%), typo consistency fell (50% vs 70%), and an answer took ~12 s on a laptop CPU instead of
+  ~13 ms. Off by default; worth re-testing on a GPU server, ideally after fine-tuning on bank question pairs.
 
 ### Free models for development
 

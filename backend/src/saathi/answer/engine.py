@@ -19,6 +19,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from difflib import SequenceMatcher
 
+import numpy as np
+
 from ..config import Settings
 from ..db import DB
 from ..index.store import Hit, IndexStore, _doc_tokens
@@ -220,6 +222,7 @@ class AnswerEngine:
         self.sessions = (SqliteSessions(db, settings.session_ttl_s) if settings.session_store == "sqlite"
                          else Sessions(settings.session_ttl_s))
         self._catalog: tuple[int | None, dict[str, set[str]]] = (None, {})
+        self.question_embedder = None  # semantic cache; loaded on first use
 
     # ------------------------------------------------------------------ public
     def answer(self, session_id: str, message: str, lang: str | None = None) -> Answer:
@@ -267,7 +270,7 @@ class AnswerEngine:
         cache_key = None
         if not turns and not pii.has_secret and self.s.answer_cache_ttl_s > 0:  # first turn: no context to depend on
             cache_key = self._cache_key(text, lang, intent.value)
-            hit = self._cache_get(cache_key)
+            hit = self._cache_get(cache_key) or self._semantic_get(text, lang, intent.value)
             if hit:
                 ans, turn = hit
                 ans.id, ans.cached = aid, True
@@ -393,7 +396,7 @@ class AnswerEngine:
         turn = Turn(text, search_query, self._topic_terms(q_tokens), [c.url for c in cites])
         turns.append(turn)
         if cache_key:
-            self._cache_put(cache_key, ans, turn)
+            self._cache_put(cache_key, ans, turn, text, intent.value)
         return done(ans)
 
     def _date_citations(self, cites: list[Citation]) -> None:
@@ -440,13 +443,47 @@ class AnswerEngine:
         self.db.execute("UPDATE answer_cache SET hits = hits + 1 WHERE key=?", (key,))
         return ans, turn
 
-    def _cache_put(self, key: str, ans: Answer, turn: Turn) -> None:
+    def _cache_guard(self, masked_text: str, lang: str, intent: str) -> str:
+        """What must match exactly for two questions to share an answer, whatever their wording."""
+        nums = sorted(set(re.findall(r"\d+(?:\.\d+)?", masked_text)))
+        return "|".join([lang, intent, "+".join(products_in(masked_text)), ",".join(nums),
+                         "neg" if NEGATION_RX.search(masked_text) else "", "find" if FIND_RX.search(masked_text) else ""])
+
+    def _question_vector(self, masked_text: str):
+        if not self.s.semantic_cache:
+            return None
+        if self.question_embedder is None:
+            from ..index.embeddings import FastEmbedder
+            self.question_embedder = FastEmbedder(self.s)
+        words = " ".join(normalize_query(masked_text)) or masked_text  # glossary-mapped: "byaj" -> "interest"
+        return self.question_embedder.embed([words], kind="query")[0].astype("float32")
+
+    def _semantic_get(self, masked_text: str, lang: str, intent: str) -> tuple[Answer, Turn] | None:
+        v = self._question_vector(masked_text)
+        if v is None:
+            return None
+        rows = self.db.all("SELECT key, vec FROM answer_cache WHERE version_id=? AND guard=? AND created_at>? "
+                           "AND vec IS NOT NULL ORDER BY created_at DESC LIMIT 500",
+                           (self.db.live_version(), self._cache_guard(masked_text, lang, intent),
+                            time.time() - self.s.answer_cache_ttl_s))
+        best, best_sim = None, self.s.semantic_cache_threshold
+        for r in rows:
+            sim = float(np.frombuffer(r["vec"], dtype=np.float32) @ v)
+            if sim >= best_sim:
+                best, best_sim = r["key"], sim
+        return self._cache_get(best) if best else None
+
+    def _cache_put(self, key: str, ans: Answer, turn: Turn, masked_text: str = "", intent: str = "") -> None:
         now = time.time()
         version = self.db.live_version()
         a = ans.to_dict()
         a.pop("latency_ms", None)
-        self.db.execute("INSERT OR REPLACE INTO answer_cache (key, version_id, body, created_at, hits) VALUES (?,?,?,?,0)",
-                        (key, version, json.dumps({"answer": a, "turn": turn.to_dict()}, ensure_ascii=False), now))
+        v = self._question_vector(masked_text) if masked_text else None
+        self.db.execute("INSERT OR REPLACE INTO answer_cache (key, version_id, body, created_at, hits, guard, vec) "
+                        "VALUES (?,?,?,?,0,?,?)",
+                        (key, version, json.dumps({"answer": a, "turn": turn.to_dict()}, ensure_ascii=False), now,
+                         self._cache_guard(masked_text, ans.lang, intent) if masked_text else None,
+                         v.tobytes() if v is not None else None))
         if now - getattr(self, "_cache_purge", 0) > 600:
             self._cache_purge = now
             self.db.execute("DELETE FROM answer_cache WHERE version_id IS NOT ? OR created_at < ?",

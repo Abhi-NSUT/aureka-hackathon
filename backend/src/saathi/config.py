@@ -25,7 +25,10 @@ class Settings(BaseSettings):
     # OpenAI-compatible connector; "openai_compat" is any other such endpoint (counted as paid).
     llm_provider: Literal["offline", "groq", "gemini", "openrouter", "ollama", "openai_compat",
                           "bedrock", "anthropic"] = "offline"
-    embed_provider: Literal["local", "bedrock"] = "local"
+    embed_provider: Literal["local", "bedrock", "fastembed"] = "local"
+    # Free multilingual model run locally by fastembed (`uv sync --extra semantic`; ~220 MB, downloaded once).
+    fastembed_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    model_cache_dir: Path = Path.home() / ".cache" / "saathi-models"
     rerank_provider: Literal["none", "bedrock"] = "none"
     allow_paid_calls: bool = False
 
@@ -107,6 +110,11 @@ class Settings(BaseSettings):
     # Total time an answer may spend waiting for the language model (including retries) before the
     # offline answer is used instead.
     answer_deadline_s: float = 8.0
+    # Semantic cache: also reuse an answer for a question with the same meaning (vector similarity at or above
+    # the threshold) when language, question type, products, numbers and negation all match. Uses the local
+    # multilingual model (`uv sync --extra semantic`); the search itself is unchanged.
+    semantic_cache: bool = False
+    semantic_cache_threshold: float = 0.92
     # Where follow-up context is kept. "sqlite" lets several server processes share conversations;
     # "memory" is per process (fine for one worker).
     session_store: Literal["sqlite", "memory"] = "sqlite"

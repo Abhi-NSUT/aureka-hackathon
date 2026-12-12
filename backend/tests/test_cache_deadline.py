@@ -101,3 +101,48 @@ def test_cache_keeps_different_questions_apart(settings, db, demo_store):
     assert not e.answer("d7", "Where can I find the personal loan interest rate?").cached  # adds a page link
     e.answer("d8", "home loan for a car")
     assert not e.answer("d9", "car loan for a home").cached                                # word order of products
+
+
+class MeaningStub:
+    """Stands in for the multilingual model: questions about the same topic get the same vector."""
+    TOPICS = [("interest", "personal"), ("fee", "processing"), ("document",)]
+
+    def embed(self, texts, kind="document"):
+        import numpy as np
+        out = []
+        for t in texts:
+            v = np.zeros(len(self.TOPICS) + 1, dtype=np.float32)
+            hit = [i for i, words in enumerate(self.TOPICS) if all(w in t for w in words)]
+            v[hit[0] if hit else -1] = 1.0
+            out.append(v)
+        return np.vstack(out)
+
+
+def _semantic_engine(settings, db, demo_store):
+    settings.semantic_cache = True
+    e = AnswerEngine(settings, db, demo_store)
+    e.question_embedder = MeaningStub()
+    return e
+
+
+def test_semantic_cache_reuses_an_answer_for_the_same_meaning(settings, db, demo_store):
+    e = _semantic_engine(settings, db, demo_store)
+    a = e.answer("s1", "What is the personal loan interest rate?")
+    b = e.answer("s2", "How much interest do I pay on a personal loan?")   # other words, same meaning
+    assert b.cached and b.text == a.text
+
+
+def test_semantic_cache_never_crosses_numbers_products_or_question_type(settings, db, demo_store):
+    e = _semantic_engine(settings, db, demo_store)
+    e.answer("g1", "personal loan interest for 2 years")
+    assert not e.answer("g2", "personal loan interest for 5 years").cached   # same vector, other number
+    e.answer("g3", "What is the personal loan interest rate?")
+    assert not e.answer("g4", "Is there no personal loan interest discount?").cached  # negation
+    assert not e.answer("g5", "Which personal loan interest offer is best for me?").cached  # advice, not info
+
+
+def test_semantic_cache_is_off_by_default(settings, db, demo_store):
+    e = AnswerEngine(settings, db, demo_store)
+    e.answer("o1", "What is the personal loan interest rate?")
+    assert not e.answer("o2", "How much interest do I pay on a personal loan?").cached
+    assert e.question_embedder is None                                       # the model is never loaded

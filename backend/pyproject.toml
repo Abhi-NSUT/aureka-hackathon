@@ -34,3 +34,8 @@ asyncio_default_fixture_loop_scope = "function"
 
 [project.scripts]
 saathi = "saathi.cli:main"
+
+[project.optional-dependencies]
+semantic = [
+    "fastembed>=0.9.1",
+]

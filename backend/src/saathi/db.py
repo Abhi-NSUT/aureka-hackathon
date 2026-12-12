@@ -127,7 +127,9 @@ CREATE TABLE IF NOT EXISTS answer_cache (
     version_id  INTEGER,
     body        TEXT,
     created_at  REAL,
-    hits        INTEGER DEFAULT 0
+    hits        INTEGER DEFAULT 0,
+    guard       TEXT,          -- semantic cache: language, question type, products, numbers, negation
+    vec         BLOB           -- semantic cache: the question's vector (float32)
 );
 -- Questions the website could not answer, kept only as masked search keywords (no message text),
 -- so admins can see which content is missing. Purged after gap_retention_days.
@@ -207,6 +209,10 @@ class DB:
         for col, decl in (("answer_id", "TEXT"), ("cached", "INTEGER DEFAULT 0")):
             if col not in have:
                 self._conn.execute(f"ALTER TABLE chat_log ADD COLUMN {col} {decl}")
+        have = {r[1] for r in self._conn.execute("PRAGMA table_info(answer_cache)")}
+        for col, decl in (("guard", "TEXT"), ("vec", "BLOB")):
+            if col not in have:
+                self._conn.execute(f"ALTER TABLE answer_cache ADD COLUMN {col} {decl}")
         have = {r[1] for r in self._conn.execute("PRAGMA table_info(config_versions)")}
         for col, decl in (("canary_percent", "INTEGER DEFAULT 100"), ("approved_by", "TEXT"), ("approved_at", "REAL"),
                           ("promoted_by", "TEXT"), ("promoted_at", "REAL"), ("served", "INTEGER DEFAULT 0")):

@@ -122,6 +122,18 @@ Set in `backend/.env` (see `.env.example`):
 | `SAATHI_EMBED_PROVIDER` | `local` (hashed character n-grams) | `bedrock` (Titan Text Embeddings v2) |
 | `SAATHI_ALLOW_PAID_CALLS` | `false` | must be `true` before any paid provider will start |
 
+### Local multilingual model (free)
+
+`uv sync --extra semantic` installs fastembed and, on first use, downloads
+`paraphrase-multilingual-MiniLM-L12-v2` (~240 MB) to `~/.cache/saathi-models`. It runs on this machine.
+
+- `SAATHI_SEMANTIC_CACHE=true`: a first question with the same meaning as a cached one (vector similarity at least 0.92)
+  reuses its answer, but only when language, question type, products, numbers and negation all match. Measured on
+  real-model pairs: Hinglish and English paraphrases match; FD vs RD (0.89) and debit vs credit card (0.81) do not.
+- `SAATHI_EMBED_PROVIDER=fastembed`: meaning-based search vectors. On the AU pages it found the right page more often
+  for new wording (26/28 vs 25/28) but quoted the figure less often (23/28 vs 25/28), and the demo benchmark fell to
+  95.5%, so the default stays the hashed n-gram vectors.
+
 ### Free models for development
 
 Groq, Google Gemini, OpenRouter and a local Ollama all go through one OpenAI-compatible

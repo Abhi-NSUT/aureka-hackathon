@@ -77,7 +77,29 @@ class BedrockEmbedder:
         return np.asarray(out, dtype=np.float32)
 
 
+class FastEmbedder:
+    """Meaning-based vectors from a free multilingual model run on this machine (no API, nothing leaves it).
+    A Hindi or Hinglish question lands near the English passage that answers it."""
+
+    def __init__(self, settings: Settings):
+        try:
+            from fastembed import TextEmbedding
+        except ImportError as e:
+            raise RuntimeError("SAATHI_EMBED_PROVIDER=fastembed needs `uv sync --extra semantic`.") from e
+        self.model = TextEmbedding(settings.fastembed_model, cache_dir=str(settings.model_cache_dir))
+        self.dim = len(next(iter(self.model.embed(["dimension probe"]))))
+        self.name = f"fastembed-{settings.fastembed_model.rsplit('/', 1)[-1]}"
+
+    def embed(self, texts: list[str], kind: str = "document") -> np.ndarray:
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        v = np.asarray(list(self.model.embed(texts, batch_size=64)), dtype=np.float32)
+        return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+
+
 def make_embedder(settings: Settings) -> Embedder:
     if settings.embed_provider == "bedrock":
         return BedrockEmbedder(settings)
+    if settings.embed_provider == "fastembed":
+        return FastEmbedder(settings)
     return LocalEmbedder()

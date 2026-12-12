@@ -49,6 +49,9 @@ PRODUCT_WORDS = {"locker", "insurance", "demat", "forex", "gold", "nps", "ppf", 
                  "bond", "wallet", "fastag", "annuity", "trading", "crypto", "pension", "overdraft"}
 COMPLAINT_RX = re.compile(r"\b(complain|complaint|grievance|shikayat|escalate)\w*|शिकायत", re.I)
 ACTION_RX = re.compile(r"\b(block|unblock|freeze|activate|deactivate|cancel|close|transfer|reset|update|change)\b")
+# Questions whose answer is a figure: sections with numbers and tables should win over prose about them.
+QUANT_RX = re.compile(r"\b(rates?|interest|byaj|fees?|charges?|balance|minimum|cost|price|kitna|kitni|kitne|emi|penalty|amb|yield|mclr)\b|(ब्याज|शुल्क|कितना|कितनी|दर)", re.I)
+MONEY_RX = re.compile(r"\b(rates?|interest|byaj|fees?|charges?|balance|cost|price|emi|penalty|amb|yield|mclr)\b|(ब्याज|शुल्क|दर)", re.I)
 FIND_RX = re.compile(r"\b(where (can|do|would) i (find|get|see|check)|where is|link (to|for)|kahan (milega|milegi|milenge|hai|dekhein|dekhu)|kidhar)\b|कहाँ", re.I)
 CONTACT_QUERY = "customer care contact grievance complaint"
 
@@ -666,6 +669,8 @@ class AnswerEngine:
         w_total = sum(w.values())
         q_nums = {tk for tk in q if tk.isdigit()}
         compare = bool(COMPARE_RX.search(question))
+        quant = bool(QUANT_RX.search(question))
+        money_q = bool(MONEY_RX.search(question))  # "age limit" wants a number, not a rupee amount
 
         def score(text_toks: set[str], ctx_toks: set[str]) -> float:
             own = sum(w[tk] for tk in q & text_toks)
@@ -684,10 +689,27 @@ class AnswerEngine:
                 if ctx != cur_ctx and cur:
                     text_toks = set().union(*(_doc_tokens(x) for x, _ in cur)) | set(_doc_tokens(cur_ctx or ""))
                     sc = score(text_toks, title_toks) - 0.05 * ci
+                    rows = [x for x in cur if " | " in x[0]]
                     if q_nums:  # e.g. "and for 2 years?": keep only rows mentioning that number
-                        rows = [x for x in cur if " | " in x[0] and q_nums & set(_doc_tokens(x[0]))]
-                        if rows:
-                            cur, sc = rows, sc + 0.3
+                        hit = [x for x in rows if q_nums & set(_doc_tokens(x[0]))]
+                        if hit:
+                            cur, sc = hit, sc + 0.3
+                    elif len(rows) > 4:  # a big table: keep the header and the rows naming what was asked
+                        row_toks = [set(_doc_tokens(x[0])) for x in rows]
+                        rare = {tk for tk in q if 0 < sum(tk in rt for rt in row_toks) <= len(rows) // 2}
+                        hit = [x for x, rt in zip(rows, row_toks) if rare & rt]
+                        if hit:
+                            cur, sc = [rows[0]] + [x for x in hit if x is not rows[0]], sc + 0.3
+                    if quant:
+                        # look at each line's own text: a date in the section heading is not a figure
+                        own = [x[0][len(x[1]) + 2:] if x[1] and x[0].startswith(x[1] + ": ") else x[0] for x in cur]
+                        nil = r"\b(nil|zero|free|waived|no (minimum|charges?|fees?|balance))\b"  # "no minimum balance" is a figure too
+                        money = sum(1 for o in own if re.search(r"%|₹|\brs\.?\s?\d|\binr\b|" + nil, o, re.I))
+                        digits = sum(1 for o in own if re.search(r"\d|" + nil, o, re.I))
+                        if not digits:
+                            sc *= 0.5
+                        else:
+                            sc += 0.15 * digits / len(cur) + (0.45 * money / len(cur) if money_q else 0)
                     groups.append((sc, ci, pos - len(cur), cur))
                     cur = []
                 cur_ctx = ctx
@@ -699,7 +721,7 @@ class AnswerEngine:
         best = max(g[0] for g in groups)
         groups.sort(key=lambda g: -g[0])
         picked, n_units = [], 0
-        limit = 8 if compare else 7
+        limit = 8 if compare else (10 if quant else 7)
         for g in groups:
             if g[0] < 0.55 * best or (g[1] > 0 and g[0] < 0.85 * best):
                 continue

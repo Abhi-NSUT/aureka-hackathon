@@ -139,3 +139,25 @@ def test_short_follow_up_without_product_keeps_the_previous_product(settings, db
     e = AnswerEngine(settings, db, demo_store)
     e.answer("f2", "RD kya hota hai?")
     assert "500" in e.answer("f2", "minimum kitna jama karna hoga?").text
+
+
+def test_rate_questions_quote_the_rate_table_not_prose_about_rates(settings, db, tmp_path):
+    from saathi.index.embeddings import LocalEmbedder
+    from saathi.index.store import IndexStore
+    from saathi.ingest.pipeline import CrawlPipeline
+
+    (tmp_path / "rates.html").write_text(
+        '<html><head><title>Savings Account Interest Rates</title>'
+        '<link rel="canonical" href="https://bank.example/savings-account-interest-rates"></head><body><main>'
+        "<h2>FAQs</h2><p>What is the savings account interest rate? The savings account interest rate is competitive.</p>"
+        "<p>The savings account interest rate is subject to change as per the bank's policy.</p>"
+        "<p>Savings account interest is paid monthly, so the interest rate helps your savings account grow.</p>"
+        "<p>We aim to offer an attractive savings account interest rate to every customer.</p>"
+        "<h2>Applicable interest rates w.e.f. 1 Oct 2026</h2><table><tr><th>Balance</th><th>Rate</th></tr>"
+        "<tr><td>Below 1 lakh</td><td>2.50%</td></tr><tr><td>1 lakh to 10 lakh</td><td>3.50%</td></tr>"
+        "<tr><td>10 lakh to 25 crore</td><td>6.50%</td></tr></table></main></body></html>")
+    store = IndexStore(db, LocalEmbedder())
+    CrawlPipeline(settings, db, store).import_dir(tmp_path)
+    a = AnswerEngine(settings, db, store).answer("r1", "What is the savings account interest rate?")
+    assert "2.50%" in a.text and "6.50%" in a.text          # the table, even though its heading holds a date
+    assert "attractive" not in a.text and "policy" not in a.text   # not the prose that only talks about rates

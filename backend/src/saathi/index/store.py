@@ -5,6 +5,7 @@ pointer swap in the index_versions table."""
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 from dataclasses import dataclass
 
@@ -33,6 +34,9 @@ def _doc_tokens(text: str) -> list[str]:
     return out
 
 
+FINE_PRINT_RX = re.compile(r"\b(terms|conditions|disclaimer|t&c|tnc)\b", re.I)
+
+
 class HybridIndex:
     def __init__(self, version_id: int, chunks: list[Chunk], vectors: np.ndarray, embedder: Embedder):
         self.version_id = version_id
@@ -44,6 +48,10 @@ class HybridIndex:
         self.bm25 = BM25Okapi(self.doc_tokens) if chunks else None
         self.token_sets = [set(t) for t in self.doc_tokens]
         self.idf: dict[str, float] = dict(self.bm25.idf) if self.bm25 else {}
+        # page title + URL words: a page named "Savings Account Interest Rates" should beat a long page
+        # that merely repeats those words
+        self.title_sets = [set(_doc_tokens(c.title + " " + c.url.rsplit("/", 1)[-1].replace("-", " "))) for c in chunks]
+        self.fine_print = np.array([bool(FINE_PRINT_RX.search(c.section or "")) for c in chunks]) if chunks else np.zeros(0, bool)
 
     def search(self, query: str, k: int = 6, extra_terms: list[str] | None = None) -> list[Hit]:
         if not self.chunks:
@@ -60,6 +68,17 @@ class HybridIndex:
         for ranks in (rank_bm, rank_cos):
             for r, idx in enumerate(ranks[:50]):
                 fused[idx] += 1.0 / (60 + r)
+        q_title = {t for t in q_tokens if t.isalpha() and len(t) > 2}
+        if q_title:
+            wt = {t: self.idf.get(t, 1.0) for t in q_title}
+            total = sum(wt.values()) or 1.0
+            title_cov = np.array([sum(wt[t] for t in q_title & ts) / total for ts in self.title_sets])
+            # third ranking: pages whose title matches best (ties broken by text relevance) join the shortlist
+            rank_title = [i for i in np.lexsort((-bm, -title_cov)) if title_cov[i] >= 0.5][:20]
+            for r, idx in enumerate(rank_title):
+                fused[idx] += 0.6 / (60 + r)
+        if not FINE_PRINT_RX.search(query):
+            fused[self.fine_print] *= 0.8  # terms and disclaimers only when asked for
         top = np.argsort(-fused)[:k]
         q_set = {t for t in q_tokens if t.isalpha() or any(ch.isdigit() for ch in t)}
         hits = []

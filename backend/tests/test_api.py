@@ -113,3 +113,22 @@ def test_stale_minified_widget_falls_back_to_source(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "STATIC", tmp_path)
     monkeypatch.setattr(api, "_WIDGET", {})
     assert api.widget_bundle()[0].startswith(b"/* readable */")
+
+
+def test_a_thumbs_down_puts_the_masked_question_and_answer_in_the_review_queue(client):
+    H = {"X-Saathi-Key": "pk_demo_123", "Origin": "http://localhost:8000"}
+    A = {"Authorization": "Bearer test-admin"}
+    r = client.post("/v1/chat", headers=H, json={"message": "What is the FD rate? my phone is 9876543210",
+                                                 "session_id": "rq1", "stream": False}).json()
+    up = client.post("/v1/chat", headers=H, json={"message": "What documents do I need?", "session_id": "rq2",
+                                                  "stream": False}).json()
+    client.post("/v1/feedback", headers=H, json={"session_id": "rq1", "message_id": r["id"], "rating": -1,
+                                                 "reason": "wrong rate"})
+    client.post("/v1/feedback", headers=H, json={"session_id": "rq2", "message_id": up["id"], "rating": 1})
+    items = client.get("/admin/v1/review", headers=A).json()["items"]
+    assert len(items) == 1 and items[0]["reason"] == "wrong rate"
+    assert "9876543210" not in items[0]["question"] and items[0]["answer"] == r["text"]
+    assert client.post(f"/admin/v1/review/{items[0]['id']}", headers=A, json={"status": "fixed"}).json()["ok"]
+    assert client.get("/admin/v1/review", headers=A).json()["items"] == []
+    assert client.get("/v1/chat", headers=H).status_code in (404, 405)  # no public read of the queue
+    assert client.get("/admin/v1/review").status_code in (401, 403)

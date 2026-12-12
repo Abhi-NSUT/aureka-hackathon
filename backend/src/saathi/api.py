@@ -69,6 +69,11 @@ class FeedbackIn(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
+class ReviewIn(BaseModel):
+    status: Literal["fixed", "dismissed", "open"]
+    note: str | None = Field(default=None, max_length=500)
+
+
 class CrawlIn(BaseModel):
     urls: list[str] | None = None
 
@@ -260,9 +265,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def feedback(body: FeedbackIn, client: str = Depends(public_client)):
         from .safety.pii import mask
 
+        reason = mask(body.reason).text if body.reason else None
         svc().db.execute("INSERT INTO feedback (ts, session, message_id, rating, reason) VALUES (?, ?, ?, ?, ?)",
-                         (time.time(), body.session_id[:16], body.message_id, body.rating,
-                          mask(body.reason).text if body.reason else None))
+                         (time.time(), body.session_id[:16], body.message_id, body.rating, reason))
+        if body.rating == -1:
+            svc().db.queue_for_review(body.message_id, reason)
         return {"ok": True}
 
     @app.get("/v1/suggestions")
@@ -367,6 +374,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return call()
         except CuratedError as e:
             raise HTTPException(e.status, str(e))
+
+    @app.get("/admin/v1/review")
+    def review_list(status: Literal["open", "fixed", "dismissed", "all"] = "open", who: str = Depends(admin)):
+        """Answers customers marked 👎, newest first, with the (masked) question, the answer and its sources."""
+        db = svc().db
+        db.execute("DELETE FROM review_queue WHERE ts < ?", (time.time() - svc().settings.review_retention_days * 86400,))
+        where, args = ("", ()) if status == "all" else ("WHERE status=?", (status,))
+        rows = db.all(f"SELECT * FROM review_queue {where} ORDER BY ts DESC LIMIT 200", args)
+        counts = {r["status"]: r["n"] for r in db.all("SELECT status, COUNT(*) n FROM review_queue GROUP BY status")}
+        return {"items": [dict(r) | {"citations": json.loads(r["citations"] or "[]")} for r in rows], "counts": counts}
+
+    @app.post("/admin/v1/review/{rid}")
+    def review_resolve(rid: int, body: ReviewIn, who: str = Depends(admin)):
+        n = svc().db.execute("UPDATE review_queue SET status=?, resolved_by=?, resolved_at=?, note=? WHERE id=?",
+                             (body.status, who, time.time(), body.note, rid)).rowcount
+        if not n:
+            raise HTTPException(404, "No such review item")
+        return {"ok": True}
 
     @app.get("/admin/v1/curated")
     def curated_list(who: str = Depends(admin)):

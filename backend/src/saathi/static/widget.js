@@ -25,19 +25,19 @@
     en: { title: "AU Saathi", placeholder: "Ask a question…", send: "Send",
           open: "Open assistant", close: "Close assistant", mic: "Speak your question", listening: "Listening…",
           sources: "Sources", helpful: "Helpful", notHelpful: "Not helpful", thanks: "Thanks for the feedback",
-          speak: "Read aloud", checked: "Checked {date}", overdue: "Not re-checked since {date}", copy: "Copy answer", copied: "Copied", approved: "Approved answer", newChat: "New chat", journeys: "Popular topics", tryAsking: "Try asking",
+          speak: "Read aloud", checked: "Checked {date}", overdue: "Not re-checked since {date}", copy: "Copy answer", copied: "Copied", approved: "Approved answer", newChat: "New chat", human: "Talk to a person", humanAsk: "I want to talk to a person", journeys: "Popular topics", tryAsking: "Try asking",
           greeting: "Hi! I answer questions using the bank's official website and show you the source of every answer. I never ask for OTPs, PINs or passwords.",
           error: "Sorry, something went wrong. Please try again.", disclaimer: "Answers come from the bank's website. General information, not financial advice." },
     hinglish: { title: "AU Saathi", placeholder: "Apna sawaal poochiye…", send: "Bhejein",
           open: "Assistant kholein", close: "Band karein", mic: "Bol kar poochiye", listening: "Sun raha hoon…",
           sources: "Sources", helpful: "Madadgar", notHelpful: "Madadgar nahi", thanks: "Feedback ke liye dhanyavaad",
-          speak: "Sunein", checked: "{date} ko check kiya", overdue: "{date} ke baad dobara check nahi hua", copy: "Jawab copy karein", copied: "Copy ho gaya", approved: "Manzoor jawab", newChat: "Nayi baatcheet", journeys: "Lokpriya vishay", tryAsking: "Yeh poochiye",
+          speak: "Sunein", checked: "{date} ko check kiya", overdue: "{date} ke baad dobara check nahi hua", copy: "Jawab copy karein", copied: "Copy ho gaya", approved: "Manzoor jawab", newChat: "Nayi baatcheet", human: "Insaan se baat karein", humanAsk: "Mujhe kisi insaan se baat karni hai", journeys: "Lokpriya vishay", tryAsking: "Yeh poochiye",
           greeting: "Namaste! Main bank ki official website se jawab deta hoon aur har jawab ka source dikhata hoon. Main kabhi OTP, PIN ya password nahi maangta.",
           error: "Maaf kijiye, kuch gadbad hui. Dobara koshish karein.", disclaimer: "Jawab bank ki website se hain. Yeh general jaankari hai, financial salah nahi." },
     hi: { title: "AU साथी", placeholder: "अपना सवाल पूछें…", send: "भेजें",
           open: "सहायक खोलें", close: "बंद करें", mic: "बोलकर पूछें", listening: "सुन रहा हूँ…",
           sources: "स्रोत", helpful: "उपयोगी", notHelpful: "उपयोगी नहीं", thanks: "प्रतिक्रिया के लिए धन्यवाद",
-          speak: "सुनें", checked: "{date} को जाँचा गया", overdue: "{date} के बाद दोबारा नहीं जाँचा गया", copy: "जवाब कॉपी करें", copied: "कॉपी हो गया", approved: "स्वीकृत जवाब", newChat: "नई बातचीत", journeys: "लोकप्रिय विषय", tryAsking: "यह पूछें",
+          speak: "सुनें", checked: "{date} को जाँचा गया", overdue: "{date} के बाद दोबारा नहीं जाँचा गया", copy: "जवाब कॉपी करें", copied: "कॉपी हो गया", approved: "स्वीकृत जवाब", newChat: "नई बातचीत", human: "व्यक्ति से बात करें", humanAsk: "मुझे किसी व्यक्ति से बात करनी है", journeys: "लोकप्रिय विषय", tryAsking: "यह पूछें",
           greeting: "नमस्ते! मैं बैंक की आधिकारिक वेबसाइट से जवाब देता हूँ और हर जवाब का स्रोत दिखाता हूँ। मैं कभी OTP, PIN या पासवर्ड नहीं माँगता।",
           error: "क्षमा करें, कुछ गड़बड़ हुई। फिर से प्रयास करें।", disclaimer: "जवाब बैंक की वेबसाइट से हैं। यह सामान्य जानकारी है, वित्तीय सलाह नहीं।" }
   };
@@ -125,6 +125,9 @@
     ".mic{border:1px solid var(--line);background:#fff;border-radius:12px;width:44px;color:var(--brand);display:flex;align-items:center;justify-content:center}",
     ".mic.on{background:var(--accent);color:#fff;border-color:var(--accent)}",
     ".foot{font-size:11px;color:var(--muted);text-align:center;padding:0 10px 8px;background:#fff}",
+    ".foot .human{display:block;margin:0 auto 6px;font:inherit;font-size:12.5px;font-weight:600;color:var(--brand);background:none;border:1px solid currentColor;border-radius:999px;padding:6px 14px;min-height:32px;cursor:pointer}",
+    ".foot .human:hover{background:#f1f7f6}",
+    ".foot .human:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}",
     ".typing{display:inline-flex;gap:4px}.typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:b 1s infinite}",
     ".typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}",
     "@keyframes b{0%,80%,100%{opacity:.3}40%{opacity:1}}",
@@ -336,7 +339,7 @@
         '<textarea id="msg" rows="1" maxlength="2000" placeholder="' + esc(this.t("placeholder")) + '"></textarea>' +
         '<button type="button" class="mic" aria-label="' + esc(this.t("mic")) + '" aria-pressed="false">' + ICON_MIC + "</button>" +
         '<button type="submit" class="send">' + esc(this.t("send")) + "</button></form>" +
-        '<div class="foot">' + esc(this.t("disclaimer")) + "</div>" +
+        '<div class="foot"><button type="button" class="human">' + esc(this.t("human")) + "</button> " + esc(this.t("disclaimer")) + "</div>" +
         "</section></div>";
 
       var r = this.root, self = this;
@@ -348,6 +351,7 @@
       r.querySelector("#lang").addEventListener("change", function (e) { self.uiLang = e.target.value; });
       r.querySelector(".close").addEventListener("click", function () { self.toggle(false); });
       r.querySelector(".new").addEventListener("click", function () { self.newChat(); });
+      r.querySelector(".human").addEventListener("click", function () { self.send(self.t("humanAsk")); });
       // "#id" links cannot reach into a shadow root, so citation badges move focus to their source card here.
       this.log.addEventListener("click", function (e) {
         var a = e.target.closest && e.target.closest("a.cite");

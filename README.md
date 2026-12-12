@@ -218,6 +218,12 @@ SAATHI_DATA_DIR=data-au uv run saathi import au_pages
 SAATHI_DATA_DIR=data-au uv run saathi serve --port 8011
 ```
 
+### Review queue and "talk to a person"
+
+- **👎 review queue:** when a customer marks an answer 👎, the admin console lists it under "Answers customers disliked" with the question (personal details masked), the answer and its sources. "Write curated answer" copies the question and sources into the curated-answer form; proposing it marks the item fixed. Answers stay reviewable for an hour (`SAATHI_REVIEW_WINDOW_S`); review items are deleted after 30 days (`SAATHI_REVIEW_RETENTION_DAYS`).
+- **Talk to a person:** a button under the chat, or asking for a person ("talk to a person", "customer care number", "kisi insaan se baat karni hai"), gets the bank's own contact lines quoted from its contact and complaint pages, with a reminder never to share an OTP or PIN. Nothing is collected in the chat.
+- **Bank words:** customer wording also searches the terms banks print ("cash withdrawal on a credit card" → "cash advance", "late fee" → "late payment charges", "break my FD" → "premature withdrawal").
+
 ### Cleaner PDF text (optional)
 
 AU's fee schedules and terms are PDFs with tables and two-column pages, which plain text extraction garbles. `backend/scripts/convert_pdfs_with_docling.py` converts them once, offline, with [Docling](https://github.com/docling-project/docling) (IBM, MIT licence). It needs PyTorch, so it runs in its own environment; the server never loads it. `saathi import` uses the converted text when it's there and falls back to the plain reader otherwise.

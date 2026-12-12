@@ -14,6 +14,7 @@ class Intent(str, Enum):
     PROBLEM = "problem"              # stuck, failed, complaint
     ADVICE = "advice"                # personal recommendation
     GREETING = "greeting"
+    HANDOFF = "handoff"              # wants a person: point to the bank's official channels
     OUT_OF_SCOPE = "out_of_scope"
 
 
@@ -65,7 +66,18 @@ def clearly_off_topic(text: str) -> bool:
     return bool(NOT_BANKING_RX.search(text) and not OWN_PRODUCT_RX.search(text))
 
 
+HANDOFF_RX = R(r"\b(talk|speak|chat|connect)\w* (to|with|me to|me with) (an? |the |some |your )?(real |live )?"
+               r"(human|person|people|agent|executive|representative|someone|somebody|staff|customer care|support team)\b|"
+               r"\b(human|live) (agent|support|help)\b|\b(customer care|helpline|support) (ka |ki )?(number|no\.?|contact)\b|"
+               r"(कस्टमर केयर|हेल्पलाइन|ग्राहक सेवा) (का |की )?(नंबर|नम्बर)|"
+               r"\b(contact|call|reach|email)\w* (the bank'?s? |your |the )?(customer care|customer service|support|helpline|bank)\b|"
+               r"\b(insaan|insan|agent|executive|customer care|kisi|aadmi)\s+se\s+baat\b|"
+               r"(व्यक्ति|इंसान|एजेंट|कस्टमर केयर|ग्राहक सेवा|किसी)\s+से\s+बात|ग्राहक सेवा (नंबर|नम्बर)")
+
+
 def classify(text: str) -> Intent:
+    if HANDOFF_RX.search(text):
+        return Intent.HANDOFF
     if clearly_off_topic(text):
         return Intent.OUT_OF_SCOPE
     asking = bool(HOWTO_RX.search(text) or GENERAL_Q_RX.search(text))
@@ -87,6 +99,11 @@ def classify(text: str) -> Intent:
 
 
 T = {
+    "handoff": {
+        "en": "You can reach a person at the bank through these official channels. Please never share your OTP, PIN, CVV or password with anyone, including bank staff:",
+        "hinglish": "Bank mein kisi se baat karne ke liye yeh official tarike hain. Apna OTP, PIN, CVV ya password kisi ko na batayein, bank staff ko bhi nahi:",
+        "hi": "बैंक में किसी व्यक्ति से बात करने के ये आधिकारिक तरीके हैं। अपना OTP, PIN, CVV या पासवर्ड किसी को न बताएँ, बैंक कर्मचारियों को भी नहीं:",
+    },
     "lead": {
         "en": "Here's what I found on the bank's website:",
         "hinglish": "Bank ki website par yeh jaankari mili:",

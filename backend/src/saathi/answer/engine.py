@@ -77,6 +77,9 @@ SUPERLATIVE_RX = re.compile(r"\b(cheapest|lowest|highest|best|top|sabse|sasta)\b
 COMPARE_LABEL = {"en": "Compare {a} and {b}", "hinglish": "{a} aur {b} ki tulna", "hi": "{a} और {b} की तुलना"}
 COMPARE_ASK = {"en": "Compare {a} and {b}", "hinglish": "{a} aur {b} mein kya antar hai?", "hi": "{a} और {b} में क्या अंतर है?"}
 CONTACT_QUERY = "customer care contact grievance complaint"
+HANDOFF_QUERY = "contact us customer care toll free call email whatsapp video call visit branch complaint"
+# A line that tells the customer how to reach the bank: a phone number, an email address, or a named channel.
+CONTACT_LINE_RX = re.compile(r"\b1[86]00(?:[\s\u2011-]?\d){6,8}\b|[\w.+-]+@[\w-]+\.[a-z]{2,}", re.I)
 
 
 @dataclass
@@ -269,6 +272,9 @@ class AnswerEngine:
                              cached=int(ans.cached))
             if ans.outcome in ("not_found", "partial") and ans.intent == Intent.INFO.value:
                 self._record_gap(text, ans)
+            if ans.outcome != "blocked":  # attacks are not kept for review
+                self.db.remember_answer(ans.id, ans.lang, ans.outcome, text, ans.text,
+                                        [{"url": c.url, "title": c.title} for c in ans.citations], self.s.review_window_s)
             return ans
 
         inj = check_input(text)
@@ -288,6 +294,9 @@ class AnswerEngine:
         if intent == Intent.GREETING:
             return done(Answer(aid, t(Intent.GREETING, lang), [], intent.value, lang, "greeting", 1.0,
                                self._default_suggestions(lang), warnings))
+
+        if intent == Intent.HANDOFF:
+            return done(self._handoff(aid, lang, warnings))
 
         turns = state["turns"] = state["turns"] if "turns" in state else self.sessions.get(session_id)
         if not turns and not pii.has_secret and intent == Intent.INFO:
@@ -1042,6 +1051,52 @@ class AnswerEngine:
         renum = {old: new + 1 for new, old in enumerate(cited)}
         body = re.sub(r"\[(\d+)\]", lambda m: f"[{renum[int(m.group(1))]}]" if int(m.group(1)) in renum else "", body)
         return body.strip(), [hits[i - 1] for i in cited]
+
+    def _handoff(self, aid: str, lang: str, warnings: list[str]) -> Answer:
+        """'Talk to a person': the bank's own contact lines (phone, email, chat, branch), quoted from its pages so every
+        number is checked like any other answer. Nothing is collected here; the customer contacts the bank directly."""
+        idx = self.store.live()
+        lines: list[tuple[str, Citation]] = []
+        if idx is not None:
+            # The site's own contact, complaint and grievance pages (shortest URL first: a section's main page),
+            # then whatever search finds for contact words.
+            # Customer channels, not investor or shareholder desks; pages naming customer care come first.
+            pages = sorted((c for c in idx.chunks if re.search(r"contact|complaint|grievance|customer-care", c.url, re.I)
+                            and not re.search(r"investor|shareholder|trustee|registrar", c.url + " " + c.title, re.I)
+                            and CONTACT_LINE_RX.search(c.text)),
+                           key=lambda c: (not re.search(r"customer ?care|customer service|toll.free", c.text, re.I),
+                                          len(c.url), c.ord))
+            chunks = pages[:12] + [h.chunk for h in idx.search(HANDOFF_QUERY, k=8)]
+            cites: dict[str, Citation] = {}
+            seen: set[str] = set()
+            for chunk in chunks:
+                h = Hit(chunk, 0.0, 0.0, 0.0, 0.0)
+                for unit in (u for line in h.chunk.text.split("\n") for u in re.split(SENTENCE_END, line)):
+                    unit = re.split(r"\s*Was this helpful\?", unit)[0].strip()
+                    key = re.sub(r"\W+", " ", unit.lower())
+                    if not CONTACT_LINE_RX.search(unit) or len(unit) > 320 or key in seen or "[email" in unit \
+                            or " | " in unit:
+                        continue
+                    seen.add(key)
+                    c = cites.get(h.chunk.url) or Citation(len(cites) + 1, h.chunk.url, h.chunk.title, h.chunk.section,
+                                                          h.chunk.text[:240])
+                    cites[h.chunk.url] = c
+                    lines.append((unit, c))
+                    if len(lines) >= 4:
+                        break
+                has_phone = any(re.search(r"\d{4}", u) for u, _ in lines)
+                has_email = any("@" in u for u, _ in lines)
+                if len(lines) >= 4 or (has_phone and has_email) or len(cites) >= 2 and len(lines) >= 2:
+                    break  # one page with a phone number and an email is enough
+        if not lines:
+            fallback = self._contact_citations(idx, []) if idx is not None else []
+            body = t("handoff", lang) + (" " + "".join(f"[{c.n}]" for c in fallback) if fallback else "")
+            return Answer(aid, self._join(warnings, body), fallback, Intent.HANDOFF.value, lang, "routed", 1.0,
+                          self._default_suggestions(lang), warnings)
+        used = sorted({c.n: c for _, c in lines}.values(), key=lambda c: c.n)
+        body = t("handoff", lang) + "\n" + "\n".join(f"- {u} [{c.n}]" for u, c in lines)
+        return Answer(aid, self._join(warnings, body), used, Intent.HANDOFF.value, lang, "routed", 1.0,
+                      self._default_suggestions(lang), warnings)
 
     def _contact_citations(self, idx, cites: list[Citation]) -> list[Citation]:
         if any("contact" in c.url or "grievance" in c.title.lower() for c in cites):

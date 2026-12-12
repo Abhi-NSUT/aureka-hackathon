@@ -108,6 +108,8 @@ class Settings(BaseSettings):
     # "sqlite": one limit across all server processes; "memory": counted per process.
     rate_limit_store: Literal["sqlite", "memory"] = "sqlite"
     session_ttl_s: int = 1800
+    review_window_s: int = 3600          # how long an answer can still be 👎'd into the review queue
+    review_retention_days: int = 30      # resolved and unresolved review items are deleted after this
     gap_retention_days: int = 30  # how long keywords of unanswered questions are kept
     # Repeat questions (same wording, same language, first turn of a conversation) are answered from a
     # cache that a new index version makes stale. 0 turns the cache off.

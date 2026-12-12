@@ -255,3 +255,25 @@ def test_a_fraud_question_keeps_its_guidance_and_named_products_keep_their_page(
     assert a.outcome != "clarify" and a.citations
     a = cat_engine.answer("f2", "How much do I earn if I keep money in a fixed deposit?")
     assert not a.calculator and a.citations
+
+
+def test_customer_words_also_search_the_bank_terms():
+    from saathi.lang import normalize_query
+    assert {"cash", "advance"} <= set(normalize_query("cash withdrawal fee on my credit card"))
+    assert "advance" not in normalize_query("ATM cash withdrawal limit on debit card")  # only for credit cards
+    assert {"premature"} <= set(normalize_query("FD todne par penalty kitni hai?"))
+    assert {"late", "payment"} <= set(normalize_query("credit card late fee"))
+
+
+def test_asking_for_a_person_gets_official_contact_lines_and_nothing_is_collected(tmp_path):
+    from saathi.answer.router import Intent, classify
+    for q in ["I want to talk to a person", "customer care number", "kisi insaan se baat karni hai",
+              "मुझे किसी व्यक्ति से बात करनी है", "How do I contact customer care?", "customer care ka number kya hai?",
+              "कस्टमर केयर नंबर क्या है?"]:
+        assert classify(q) == Intent.HANDOFF, q
+    assert classify("What is the customer care charge on a lost card?") != Intent.HANDOFF
+
+
+def test_fd_penalty_words_are_not_added_to_loan_questions():
+    from saathi.lang import normalize_query
+    assert "withdrawal" not in normalize_query("Personal loan jaldi chukane par kitna charge lagta hai?")

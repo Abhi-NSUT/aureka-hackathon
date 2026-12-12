@@ -125,6 +125,11 @@
     <table id="cfgVersions" style="margin-top:14px"></table>
   </div>
   <div class="panel" style="margin-top:16px">
+    <h2>Answers customers disliked <span class="muted" id="revCount"></span></h2>
+    <p class="muted">Each 👎 from the last hour of answers lands here with the question (personal details masked), the answer and its sources. Fix it with a curated answer, or dismiss it. Items are deleted after 30 days.</p>
+    <table id="revList"></table>
+  </div>
+  <div class="panel" style="margin-top:16px">
     <h2>Curated answers</h2>
     <p class="muted" id="curRule">Approved wording for common questions, served before search. Every number must appear on the source pages; if a source page changes, the answer pauses until it is approved again.</p>
     <form id="curForm">
@@ -354,14 +359,51 @@
     if ($("curHi").value.trim()) answers.hi = $("curHi").value;
     if ($("curHinglish").value.trim()) answers.hinglish = $("curHinglish").value;
     api("/admin/v1/curated", { method: "POST", body: JSON.stringify({ question: $("curQ").value, phrasings: lines("curPhr"), answers: answers, sources: lines("curSrc") }) })
-      .then(function (r) { say("Answer #" + r.id + " proposed."); $("curForm").reset(); loadCurated(); })
+      .then(function (r) {
+        var rid = $("curForm").getAttribute("data-review");
+        say("Answer #" + r.id + " proposed.");
+        $("curForm").reset(); $("curForm").removeAttribute("data-review"); loadCurated();
+        if (rid) api("/admin/v1/review/" + rid, { method: "POST", body: JSON.stringify({ status: "fixed", note: "curated answer #" + r.id }) }).then(loadReview);
+      })
       .catch(function (e) { say(e.message); });
   });
+
+  function loadReview() {
+    api("/admin/v1/review").then(function (r) {
+      var c = r.counts || {};
+      $("revCount").textContent = "(" + (c.open || 0) + " open, " + (c.fixed || 0) + " fixed, " + (c.dismissed || 0) + " dismissed)";
+      $("revList").innerHTML = r.items.length ? "<tr><th>When</th><th>Question and answer</th><th>Customer's reason</th><th></th></tr>" + r.items.map(function (it) {
+        return "<tr><td>" + esc(when(it.ts)) + "<br><span class=muted>" + esc(it.lang) + ", " + esc(it.outcome) + "</span></td><td><b>" + esc(it.question) +
+          '</b><br><span class="muted" style="white-space:pre-line">' + esc(it.answer) + "</span><br>" +
+          it.citations.map(function (c) { return '<a href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.title || c.url) + "</a>"; }).join("<br>") +
+          "</td><td>" + esc(it.reason || "-") + "</td><td>" +
+          '<button data-rev-fix="' + it.id + '">Write curated answer</button> ' +
+          '<button class="secondary" data-rev="' + it.id + '" data-st="dismissed">Dismiss</button></td></tr>';
+      }).join("") : '<tr><td class="muted">Nothing to review. 👎 answers will appear here.</td></tr>';
+      Array.prototype.forEach.call(document.querySelectorAll("[data-rev]"), function (b) {
+        b.addEventListener("click", function () {
+          api("/admin/v1/review/" + b.getAttribute("data-rev"), { method: "POST", body: JSON.stringify({ status: b.getAttribute("data-st") }) })
+            .then(function () { say("Dismissed."); loadReview(); }).catch(function (e) { say(e.message); });
+        });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-rev-fix]"), function (b) {
+        b.addEventListener("click", function () {
+          var it = r.items.filter(function (x) { return String(x.id) === b.getAttribute("data-rev-fix"); })[0];
+          $("curQ").value = it.question;
+          $("curSrc").value = it.citations.map(function (c) { return c.url; }).join("\n");
+          $("curForm").setAttribute("data-review", it.id);
+          $("curEn").focus();
+          say("Question and sources copied into the curated-answer form below. Write the approved answer, then propose it.");
+        });
+      });
+    }).catch(function (e) { say(e.message); });
+  }
 
   function load() {
     loadOps();
     loadConfig();
     loadCurated();
+    loadReview();
     api("/admin/v1/status").then(function (s) {
       $("mode").textContent = "LLM: " + s.llm_provider + (s.paid_calls_allowed ? " (paid on)" : " (free)");
       $("ver").textContent = "Index v" + (s.index_version || "-");

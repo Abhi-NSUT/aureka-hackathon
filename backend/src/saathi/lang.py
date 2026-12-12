@@ -158,10 +158,29 @@ def detect_language(text: str) -> str:
     return "en"
 
 
+# Customer wording -> the words banks print on their fee schedules and terms. Each match ADDS the bank's terms to
+# the search (the customer's own words stay), so "cash withdrawal fee on a credit card" also finds "Cash Advance
+# Charges". (pattern, bank terms, only when this also appears)
+BANK_TERMS: list[tuple[re.Pattern, str, re.Pattern | None]] = [
+    (re.compile(r"\bcash (withdrawal|nikal\w*)|\bwithdraw\w* cash", re.I), "cash advance", re.compile(r"credit", re.I)),
+    (re.compile(r"\blate (fee|fees|fine|charge|charges)\b", re.I), "late payment charges", None),
+    (re.compile(r"\b(break\w*|tod\w*|close\w*|withdraw\w*) (my |the |an? )?(fd|fixed deposit)\b|\b(fd|fixed deposit) (tod\w*|break\w*)|\bpremature", re.I),
+     "premature withdrawal penalty", re.compile(r"\b(fd|fixed deposit|deposit|rd|recurring)\b", re.I)),
+    (re.compile(r"\b(foreclos\w*|pre-?pay\w*|part ?pay\w*|close (my |the )?loan (early|before))", re.I), "foreclosure prepayment charges", None),
+    (re.compile(r"\b(bounce\w*|dishono\w*)\b", re.I), "cheque return dishonour", None),
+    (re.compile(r"\b(customer care|helpline|toll ?free|call centre|call center|phone number)\b", re.I), "contact call toll free", None),
+    (re.compile(r"\binterest on (my )?(credit card|card)|\bcard interest|\boverdue (balance|amount)", re.I), "finance charges revolving credit", re.compile(r"card", re.I)),
+]
+
+
 def normalize_query(text: str, vocab: set[str] | None = None) -> list[str]:
     """Tokens for search: glossary-mapped to English, stopwords removed, typos corrected
     against the index vocabulary when one is given."""
     out: list[str] = []
+    english = text + " " + " ".join(GLOSSARY.get(tok, "") for tok in tokenize(text))  # Hindi words, in English
+    extra = [terms for rx, terms, need in BANK_TERMS if rx.search(english) and (need is None or need.search(english))]
+    if extra:
+        text = text + " " + " ".join(extra)
     for tok in tokenize(text):
         mapped = GLOSSARY.get(tok)
         if mapped:

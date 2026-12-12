@@ -109,6 +109,34 @@ CREATE TABLE IF NOT EXISTS feedback (
     rating     INTEGER,
     reason     TEXT
 );
+-- The last hour of answers (question already masked), so a thumbs-down can be reviewed with its question and
+-- answer. Rows older than the review window are deleted; nothing else keeps message text.
+CREATE TABLE IF NOT EXISTS recent_answers (
+    id          TEXT PRIMARY KEY,
+    ts          REAL NOT NULL,
+    lang        TEXT,
+    outcome     TEXT,
+    question    TEXT,
+    answer      TEXT,
+    citations   TEXT
+);
+CREATE INDEX IF NOT EXISTS recent_answers_ts ON recent_answers(ts);
+-- Answers customers marked 👎, for the team to fix (curated answer, content fix) or dismiss.
+CREATE TABLE IF NOT EXISTS review_queue (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts          REAL NOT NULL,
+    message_id  TEXT UNIQUE,
+    lang        TEXT,
+    outcome     TEXT,
+    question    TEXT,
+    answer      TEXT,
+    citations   TEXT,
+    reason      TEXT,
+    status      TEXT DEFAULT 'open',   -- open | fixed | dismissed
+    resolved_by TEXT,
+    resolved_at REAL,
+    note        TEXT
+);
 CREATE TABLE IF NOT EXISTS chat_log (
     ts          REAL,
     session     TEXT,          -- hashed
@@ -269,6 +297,23 @@ class DB:
     def live_config(self) -> dict[str, Any]:
         row = self.one("SELECT body_json FROM config_versions WHERE status='live' ORDER BY id DESC LIMIT 1")
         return json.loads(row["body_json"]) if row else {}
+
+    def remember_answer(self, aid: str, lang: str, outcome: str, question: str, answer: str, citations: list,
+                        window_s: int) -> None:
+        now = time.time()
+        self.execute("INSERT OR REPLACE INTO recent_answers (id, ts, lang, outcome, question, answer, citations) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?)", (aid, now, lang, outcome, question, answer, json.dumps(citations)))
+        self.execute("DELETE FROM recent_answers WHERE ts < ?", (now - window_s,))
+
+    def queue_for_review(self, message_id: str, reason: str | None) -> bool:
+        """Copy a disliked answer into the review queue; False if it is older than the review window."""
+        row = self.one("SELECT * FROM recent_answers WHERE id=?", (message_id,))
+        if not row:
+            return False
+        self.execute("INSERT OR IGNORE INTO review_queue (ts, message_id, lang, outcome, question, answer, citations, "
+                     "reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (time.time(), message_id, row["lang"], row["outcome"],
+                                                                 row["question"], row["answer"], row["citations"], reason))
+        return True
 
     def log_chat(self, **kw: Any) -> None:
         kw.setdefault("ts", time.time())

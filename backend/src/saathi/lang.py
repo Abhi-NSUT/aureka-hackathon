@@ -63,6 +63,27 @@ GLOSSARY: dict[str, str] = {
     "दैनिक": "daily", "रोज़": "daily", "रोज": "daily", "प्रोसेसिंग": "processing", "चुकाने": "prepayment",
     "ऑफ़र": "offer", "ऑफर": "offer",
     "chukane": "prepayment", "chukana": "prepayment", "naye": "new", "naya": "new", "ghante": "hours",
+    # Everyday Hindi and Hinglish banking words (verbs, nouns, loanwords) so all three languages search alike
+    "खोया": "lost", "खोयी": "lost", "खो": "lost", "चोरी": "stolen", "ब्लॉक": "block", "अनब्लॉक": "unblock",
+    "आवेदन": "apply", "अप्लाई": "apply", "सालाना": "annual", "वार्षिक": "annual", "नॉमिनी": "nominee",
+    "नामांकित": "nominee", "जोड़ें": "add", "जोड़ना": "add", "जोड़े": "add", "अपडेट": "update", "बदलें": "change",
+    "बदलना": "change", "एनआरई": "nre", "एनआरओ": "nro", "अंतर": "difference", "फर्क": "difference",
+    "धोखाधड़ी": "fraud", "फ्रॉड": "fraud", "लेनदेन": "transaction", "लेन-देन": "transaction", "ट्रांजैक्शन": "transaction",
+    "कस्टमर": "customer", "केयर": "care", "ग्राहक": "customer", "सेवा": "service", "चेक": "cheque", "बाउंस": "bounce",
+    "चार्ज": "charges", "गोल्ड": "gold", "सोना": "gold", "चालू": "current", "राशि": "amount", "रकम": "amount",
+    "निकाल": "withdraw", "निकालना": "withdraw", "निकालें": "withdraw", "भेज": "transfer", "भेजना": "transfer",
+    "ट्रांसफर": "transfer", "पता": "address", "आधार": "aadhaar", "पैन": "pan", "ऐप": "app", "बीमा": "insurance",
+    "निवेश": "investment", "डिपॉजिट": "deposit", "फिक्स्ड": "fixed", "रेकरिंग": "recurring", "आवर्ती": "recurring",
+    "प्रक्रिया": "process", "ऑनलाइन": "online", "पिन": "pin", "स्टेटमेंट": "statement", "पासबुक": "passbook",
+    "रिवॉर्ड": "reward", "पॉइंट्स": "points", "लाउंज": "lounge", "कार": "car", "गृह": "home", "व्यक्तिगत": "personal",
+    "दस्तावेजों": "documents", "कागजात": "documents", "कटौती": "deduction", "टीडीएस": "tds", "विदेश": "abroad",
+    "मुद्रा": "currency", "फॉरेक्स": "forex", "रेट": "rate", "ब्याजदर": "interest rate", "समय": "tenure",
+    "nikal": "withdraw", "nikalna": "withdraw", "nikale": "withdraw", "nikalein": "withdraw", "bhej": "transfer",
+    "bhejna": "transfer", "bhejo": "transfer", "shuru": "open", "jodna": "add", "jode": "add", "jodein": "add",
+    "badle": "change", "badlein": "change", "badalne": "change", "sona": "gold", "gold": "gold", "chalu": "current",
+    "salana": "annual", "saalana": "annual", "pata": "address", "dhokha": "fraud", "dhokhadhadi": "fraud",
+    "lenden": "transaction", "len-den": "transaction", "bima": "insurance", "niwesh": "investment", "nivesh": "investment",
+    "videsh": "abroad", "katauti": "deduction", "kat": "deduction",
 }
 
 # Words that frame a question rather than name what it is about.

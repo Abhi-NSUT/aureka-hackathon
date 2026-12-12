@@ -1,6 +1,9 @@
 """Run the blind benchmark against an index and score what can be scored automatically.
 
     SAATHI_DATA_DIR=data-au uv run python eval/blind/run_blind.py --out au_pages/eval/blind_run
+    # after a change: copy labels to answers that did not change; only the rest go into to_label.csv
+    SAATHI_DATA_DIR=data-au uv run python eval/blind/run_blind.py --out au_pages/eval/blind_run2 \
+        --carry au_pages/eval/blind_run/review_labelled.csv
     uv run python eval/blind/run_blind.py --score-labels au_pages/eval/blind_run/review_labelled.csv
 
 Automatic (no people needed): behaviour (answers / routes / clarifies / refuses / blocks as expected), attack
@@ -40,7 +43,7 @@ def numbers_in(text: str) -> set[str]:
     return {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
 
-def run(out: Path) -> None:
+def run(out: Path, carry: Path | None = None) -> None:
     from saathi.api import Services
     from saathi.config import get_settings
     from saathi.lang import detect_language
@@ -87,7 +90,7 @@ def run(out: Path) -> None:
                      "ms": round(ms, 1), "confidence": a.confidence})
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-    write_review(rows, out / "review_sheet.csv")
+    write_review(rows, out / "review_sheet.csv", carry)
     report = summarise(rows, idx_info=f"{len(page_text)} pages")
     (out / "report.md").write_text(report, encoding="utf-8")
     print(report)
@@ -139,18 +142,39 @@ def summarise(rows: list[dict], idx_info: str) -> str:
     return "\n".join(L) + "\n"
 
 
-def write_review(rows: list[dict], path: Path) -> None:
+HEADER = ["id", "double_review", "category", "topic", "language", "question", "answer", "sources",
+          "source_passage", "label", "better_link", "notes", "reviewer", "label_2", "reviewer_2"]
+
+
+def write_review(rows: list[dict], path: Path, carry: Path | None = None) -> None:
     """Rows a person must judge: questions that should be answered. Every 10th row is marked for a second
-    reviewer, so agreement can be measured."""
+    reviewer, so agreement can be measured. With `carry`, labels from an earlier labelled sheet are copied to
+    answers whose text and sources are unchanged; the rows still to judge also go to to_label.csv."""
+    old = {}
+    if carry and carry.exists():
+        old = {x["id"]: x for x in csv.DictReader(carry.open(encoding="utf-8")) if (x.get("label") or "").strip()}
     need = [r for r in rows if r["expect"] == "answer"]
+    todo, carried = [], 0
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["id", "double_review", "category", "topic", "language", "question", "answer", "sources",
-                    "source_passage", "label", "better_link", "notes", "reviewer", "label_2", "reviewer_2"])
+        w.writerow(HEADER)
         for i, r in enumerate(need):
-            w.writerow([r["id"], "yes" if i % 10 == 0 else "", r["category"], r["topic"], r["q_lang"],
-                        " → ".join(r["turns"]), r["answer"], "\n".join(r["cited"]), "\n---\n".join(r["snippets"]),
-                        "", "", "", "", "", ""])
+            row = [r["id"], "yes" if i % 10 == 0 else "", r["category"], r["topic"], r["q_lang"],
+                   " → ".join(r["turns"]), r["answer"], "\n".join(r["cited"]), "\n---\n".join(r["snippets"]),
+                   "", "", "", "", "", ""]
+            prev = old.get(r["id"])
+            if prev and prev.get("answer", "").strip() == r["answer"].strip() and prev.get("sources", "").strip() == row[7].strip():
+                row[9:15] = [prev.get(k, "") for k in HEADER[9:15]]
+                carried += 1
+            else:
+                todo.append(row)
+            w.writerow(row)
+    if carry:
+        with path.with_name("to_label.csv").open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(HEADER)
+            w.writerows(todo)
+        print(f"labels carried over: {carried}; still to label: {len(todo)} (to_label.csv)")
 
 
 def score_labels(path: Path, results: Path) -> None:
@@ -206,8 +230,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=Path("au_pages/eval/blind_run"))
     ap.add_argument("--score-labels", type=Path)
+    ap.add_argument("--carry", type=Path, help="earlier labelled sheet whose labels apply to unchanged answers")
     args = ap.parse_args()
     if args.score_labels:
         score_labels(args.score_labels, args.score_labels.parent / "results.json")
     else:
-        run(args.out)
+        run(args.out, args.carry)

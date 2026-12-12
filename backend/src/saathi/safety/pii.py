@@ -64,6 +64,15 @@ def mask(text: str) -> PiiResult:
     return PiiResult(out, sorted(set(found)))
 
 
+ID_WARNING = {
+    "en": "For your privacy I've hidden the account or ID number you typed. There's no need to share it in chat; "
+          "for anything about your own account, please use net banking, the mobile app or customer care.",
+    "hinglish": "Aapki privacy ke liye maine aapka account ya ID number chhupa diya hai. Ise chat mein share karne ki zaroorat nahi; "
+                "apne account ke liye net banking, mobile app ya customer care use karein.",
+    "hi": "आपकी निजता के लिए मैंने आपका खाता या पहचान नंबर छिपा दिया है। इसे चैट में साझा करने की ज़रूरत नहीं; "
+          "अपने खाते के लिए नेट बैंकिंग, मोबाइल ऐप या ग्राहक सेवा का उपयोग करें।",
+}
+
 SECRET_WARNING = {
     "en": "For your safety I've removed what looked like a secret (OTP, PIN, CVV, password or card number). "
           "Please never share these with anyone, including the bank: we will never ask for them.",

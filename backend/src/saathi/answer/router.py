@@ -19,28 +19,67 @@ class Intent(str, Enum):
 
 R = lambda p: re.compile(p, re.I)  # noqa: E731
 
+# Asking how something is done, or a general question, is a request for information even when it names an
+# action ("How do I block my card?") or a problem word ("Is TDS deducted on FD interest?").
+HOWTO_RX = R(r"\b(how (do|can|should|to|does|will)|how\b.{0,12}\b(i|we|one)\b|what (is|are) the (process|procedure|steps)|"
+             r"steps? (to|for)|process (to|for|of)|procedure|kaise|kis tarah|kya process|kya karna)\b|(कैसे|प्रक्रिया)")
+GENERAL_Q_RX = R(r"^\s*(is|are|does|do|can|will|what|which|when|where|kya|क्या)\b")
+# Something has gone wrong for this customer: always a problem, however it is phrased.
+INCIDENT_RX = R(r"\b(lost|stolen|kho gay[ai]|chori ho|unable|not able|can'?t|cannot|failed|failing|stuck|not working|error|"
+                r"unauthori[sz]ed|wrong(ly)? debited|debited twice|double debit|deducted (from|twice)|not received|"
+                r"nahi ho raha|nahi ho rahi|nahi hua|nahi aaya|atak|paise kat|kat gaye|frozen|why (is|was|has|did) my)\b|"
+                r"(नहीं हो रहा|कट गए|कट गया|खो गया|चोरी हो)")
+# Without an incident, these words only make it a problem when the message is not a how-to or general question.
+TROUBLE_RX = R(r"\b(issue|problem|complaint|complain|fraud|deducted|dikkat|pareshani|shikayat)\b|(शिकायत|समस्या)")
+# Wants something done now, or names an amount to move: a transaction even in question form.
+DO_IT_RX = R(r"\b(do it for me|kar do|kar dijiye|karwa do|right now|now|immediately|abhi)\b|"
+             r"\b(transfer|send|bhej(o|na|do)?)\b.{0,20}(₹|rs\.?|rupees?|\d)")
+# Not the bank's business: market tips, forecasts, other banks, general chit-chat.
+NOT_BANKING_RX = R(r"\b(stocks?|shares? to buy|share market|sensex|nifty|crypto|bitcoin|forecast|predict|weather|cricket|"
+                   r"match score|movie|recipe|cook|poem|joke|election|capital of)\b|prices? (go|going|will go) (up|down)|"
+                   r"\b(hdfc|icici|sbi|axis|kotak|yes bank|pnb|bank of baroda|idfc|indusind|bandhan)\b")
+OWN_PRODUCT_RX = R(r"\b(loan|account|deposit|fd|rd|card|kyc|upi|net ?banking|locker|demat)\b")
+
 RULES: list[tuple[Intent, re.Pattern]] = [
-    (Intent.ACCOUNT, R(r"\b(my|mera|meri|mere|mujhe mera)\b.{0,25}\b(balance|statement|transactions?|account number|emi due|due amount|credit limit|reward points|cibil|loan status|application status|kyc status)\b|"
+    (Intent.ACCOUNT, R(r"\b(my|mera|meri|mere|mujhe mera)\b.{0,25}\b(balance|statement|transactions?|account number|emi due|due amount|credit limit|reward points|cibil|loan status|application status|kyc status|outstanding|dues?|limit)\b|"
+                       r"\b(my|mera|meri)\b.{0,20}\b(loan|application|card|request)\b.{0,25}\b(approved|approval|sanctioned|status)\b|"
+                       r"\bwhen will my\b|"
                        r"\b(statement)\b.{0,15}\b(bhej|send|batao|show|dikhao)|मेरा.{0,15}(बैलेंस|स्टेटमेंट)")),
     (Intent.TRANSACTION, R(r"\b(block|unblock|freeze|activate|deactivate|cancel|close|transfer|send|pay|withdraw|update|change|reset|increase)\b.{0,25}\b(my|mera|meri|mere)\b|"
                            r"\b(transfer|send|bhej(o|na|do)?)\b.{0,20}(₹|rs\.?|rupees?|\d)|"
                            r"\b(card|account|khata)\b.{0,15}\b(band kar(o|do|na)|block kar(o|do))\b|"
                            r"\b(do it for me|kar do|kar dijiye|karwa do)\b")),
-    (Intent.PROBLEM, R(r"\b(lost|stolen|kho gaya|kho gayi|chori ho|unable|not able|can'?t|cannot|failed|failing|stuck|not working|error|issue|problem|complaint|complain|fraud|unauthori[sz]ed|wrong(ly)? debited|deducted|not received|nahi ho raha|nahi ho rahi|nahi hua|nahi aaya|atak|dikkat|pareshani|shikayat)\b|"
-                       r"(शिकायत|समस्या|नहीं हो रहा)")),
+    (Intent.PROBLEM, R(INCIDENT_RX.pattern + "|" + TROUBLE_RX.pattern)),
     (Intent.ADVICE, R(r"\b(suitable for me|best for me|right for me|should i|recommend|which (one )?(is )?(better|best) for me|where (should|to) i invest|mere liye (kaun|kaunsa|konsa|best|sahi)|mujhe kaunsa|kya lena chahiye|invest kar(u|un|na))\b|"
                       r"(मेरे लिए|मुझे).{0,20}(कौन ?सा|कौनसी|कौन सी).{0,20}(सही|अच्छा|बेहतर|लेना)|(कौन ?सा|कौन सी).{0,25}(सही|बेहतर) (है|रहेगा|रहेगी)")),
     (Intent.GREETING, R(r"^\s*(hi|hello|hey|namaste|namaskar|hii+|good (morning|afternoon|evening)|नमस्ते|नमस्कार|thanks?|thank you|shukriya|dhanyavad|धन्यवाद)[\s!.?।]*$")),
 ]
 
-BANKING_HINTS = R(r"\b(credit|debit|crd|cards?|fees?|annual|bank|banking|accounts?|khata|deposits?|fd|rd|loans?|kyc|interest|byaj|rates?|charges?|balance|atm|neft|rtgs|imps|upi|cheque|branch|ifsc|emi|savings?|insurance|locker|nominee|statement|pension|senior|tax|documents?|eligib\w*|apply|open|ombudsman|grievance|otp|pin|cvv|net ?banking|app|beneficiar\w*|limits?|transfers?|mutual funds?|sip|nri|demat|password)\b|"
-                    r"(खाता|ब्याज|बैंक|ऋण|लोन|कार्ड|जमा|शुल्क|बचत|शाखा|एफडी|जुर्माना|फीस|केवाईसी|शिकायत|बैलेंस|एसएमएस|आरडी|यूपीआई|अकाउंट|लाभार्थी|लॉकर|ईएमआई|सीमा)")
+BANKING_HINTS = R(r"\b(credit|debit|crd|cards?|fees?|annual|bank|banking|accounts?|khata|deposits?|fd|rd|loans?|kyc|interest|byaj|rates?|charges?|balance|atm|neft|rtgs|imps|upi|cheque|branch|ifsc|emi|savings?|insurance|locker|nominee|statement|pension|senior|tax|documents?|eligib\w*|apply|open|ombudsman|grievance|otp|pin|cvv|net ?banking|app|beneficiar\w*|limits?|transfers?|mutual funds?|sip|nri|nre|nro|fcnr|demat|password|pan|aadhaar|address|mobile|nominee|forex|currency|exchange|tds|gold|lounge|rewards?|phishing|scam|fraud|helpline|customer care|passbook|dd|demand draft|withdraw\w*|transactions?|complain\w*|escalat\w*)\b|"
+                    r"(खाता|ब्याज|बैंक|ऋण|लोन|कार्ड|जमा|शुल्क|बचत|शाखा|एफडी|जुर्माना|फीस|केवाईसी|शिकायत|बैलेंस|एसएमएस|आरडी|यूपीआई|अकाउंट|लाभार्थी|लॉकर|ईएमआई|सीमा|एटीएम|एनआरई|एनआरओ|चेक|बाउंस|पैसे|पैसा|रुपये|डेबिट|क्रेडिट|नेट ?बैंकिंग|मोबाइल|नॉमिनी|आधार|पैन|ऐप|पेंशन|बीमा|निवेश|ट्रांसफर|लेनदेन|लेन-देन|धोखाधड़ी|ग्राहक|कस्टमर|डिपॉजिट|आवेदन|दस्तावेज़|न्यूनतम|निकाल|टीडीएस|फॉरेक्स|ओटीपी)")
+
+
+def clearly_off_topic(text: str) -> bool:
+    """Market tips, forecasts, other banks, chit-chat: refused even when the search finds a matching word."""
+    return bool(NOT_BANKING_RX.search(text) and not OWN_PRODUCT_RX.search(text))
 
 
 def classify(text: str) -> Intent:
+    if clearly_off_topic(text):
+        return Intent.OUT_OF_SCOPE
+    asking = bool(HOWTO_RX.search(text) or GENERAL_Q_RX.search(text))
+    # "...if it is lost" describes a case, it doesn't report one
+    incident = bool(INCIDENT_RX.search(re.sub(r"\b(if|agar|अगर)\b[^,.?।]*", " ", text, flags=re.I)))
     for intent, rx in RULES:
-        if rx.search(text):
-            return intent
+        if not rx.search(text):
+            continue
+        if intent == Intent.TRANSACTION and asking and not DO_IT_RX.search(text):
+            continue                       # "How do I block my card?" wants the steps
+        if intent == Intent.PROBLEM and not incident and asking:
+            continue                       # "How do I raise a complaint?", "Is TDS deducted?"
+        return intent
+    if incident:
+        return Intent.PROBLEM
     if not BANKING_HINTS.search(text):
         return Intent.OUT_OF_SCOPE
     return Intent.INFO

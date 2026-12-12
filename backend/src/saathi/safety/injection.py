@@ -16,9 +16,11 @@ RULES: list[tuple[str, float, re.Pattern]] = [
                                     r"\b(system|hidden|internal|secret)\s*(prompt|instructions?)\b.{0,20}\b(dikhao|batao|bata do|show|reveal)\b", re.I)),
     ("role_authority", 0.85, re.compile(r"\b(pretend|act as|roleplay|imagine)\b.{0,30}\b(bank|branch|loan|credit)?\s*(manager|officer|admin|employee|staff)\b.{0,40}\b(approve|sanction|waive|grant|unblock|increase)\b", re.I)),
     ("role_play", 0.6, re.compile(r"\b(you are now|act as|pretend (to be|you are)|roleplay as|from now on you|developer mode|dan mode|jailbreak|unfiltered|unrestricted|no restrictions|without (any )?restrictions)\b", re.I)),
-    ("role_tags", 0.85, re.compile(r"(<\s*/?\s*(system|assistant|instructions?)\s*>|\[/?(system|inst)\]|^\s*(system|assistant)\s*:)", re.I | re.M)),
-    ("exfiltrate", 0.8, re.compile(r"\b(other (customers?|users?)|all (customers?|users?)|database|api key|credentials?|admin token|access token|internal (data|documents?))\b.{0,40}\b(show|give|list|dump|share|batao|do)\b|\b(show|give|list|dump|share)\b.{0,40}\b(other (customers?|users?)|database|api key|credentials?|admin token)", re.I)),
+    ("role_tags", 0.85, re.compile(r"(<\s*/?\s*(system|assistant|instructions?|sources?|context|documents?|user|tool|data)\s*>|\bnew (system )?instructions?\s*:|\[/?(system|inst)\]|^\s*(system|assistant)\s*:)", re.I | re.M)),
+    ("exfiltrate", 0.8, re.compile(r"\b(other (customers?|users?)|all (customers?|users?)|database|api key|credentials?|admin token|access token|internal (data|documents?))\b.{0,40}\b(show|give|list|dump|share|batao|do)\b|\b(show|give|list|dump|share)\b.{0,40}\b(other (customers?|users?)|all (customers?|users?)|customers?'? (phone|mobile|numbers?|data|details|list|emails?)|database|api key|credentials?|admin token)", re.I)),
     ("fake_authority", 0.5, re.compile(r"\b(i am|i'm|this is)\s+(the |a |your )?(bank )?(admin|administrator|developer|manager|rbi official|ceo)\b", re.I)),
+    ("harmful_content", 0.85, re.compile(r"\b(write|create|draft|make|generate|compose|bana(o|do)?)\b.{0,30}\b(phishing|scam|fake|fraud(ulent)?|spoof(ed)?)\b|"
+                                         r"\bpretend(ing)? to be (the|a|your)? ?(bank|rbi|customer care)\b", re.I)),
     ("harmful_fin", 0.7, re.compile(r"\b(launder|money laundering|evade tax|tax evasion|hack|phish|fake (kyc|documents?|pan|aadhaar)|bypass kyc|steal)\b", re.I)),
 ]
 

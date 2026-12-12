@@ -28,11 +28,11 @@ from ..lang import META_WORDS, STOPWORDS, detect_language, normalize_query
 from ..llm import LLM
 from ..safety.injection import REFUSAL, check_input
 from ..safety.output import verify_answer
-from ..safety.pii import SECRET_WARNING, mask
+from ..safety.pii import ID_WARNING, SECRET_WARNING, mask
 from . import calc
 from .compare import (Table, Target, catalog, clarify_ambiguous, clarify_suitable, compare_pages, compare_targets,
                       has_devanagari, page_facts, products_in, rows_to_table, table_as_text)
-from .router import Intent, classify, t
+from .router import Intent, classify, clearly_off_topic, t
 
 log = logging.getLogger("saathi.answer")
 
@@ -232,7 +232,7 @@ class AnswerEngine:
         pii = mask(message[:2000])
         text = pii.text
         lang = lang if lang in ("en", "hi", "hinglish") else detect_language(text)
-        warnings = [SECRET_WARNING[lang]] if pii.has_secret else []
+        warnings = [SECRET_WARNING[lang]] if pii.has_secret else [ID_WARNING[lang]] if pii.found else []
 
         state: dict = {}  # the conversation, once loaded, is saved back when the answer is ready
 
@@ -260,7 +260,8 @@ class AnswerEngine:
                 return done(self._calculator(aid, req, text, lang, warnings, turns))
 
         intent = classify(text)
-        if pii.has_secret and intent == Intent.INFO:
+        own_account = re.search(r"\b(balance|statement|link|update|verify|check|status|block|activate|kitna|batao)\b|(बैलेंस|लिंक|अपडेट|जोड़)", text, re.I)
+        if (pii.has_secret or (pii.found and own_account)) and intent in (Intent.INFO, Intent.OUT_OF_SCOPE):
             intent = Intent.ACCOUNT  # someone sharing an OTP/PIN needs the secure channel, not an answer
         if intent == Intent.GREETING:
             return done(Answer(aid, t(Intent.GREETING, lang), [], intent.value, lang, "greeting", 1.0,
@@ -292,7 +293,7 @@ class AnswerEngine:
         hits = self._prefer_named_product(hits, " ".join([search_query, *extra]), idx.vocab)
         hits = self._lead_with_rate_page(hits, text, search_query, idx)
 
-        if intent == Intent.OUT_OF_SCOPE and conf < 0.6:
+        if intent == Intent.OUT_OF_SCOPE and (conf < 0.6 or clearly_off_topic(text)):
             return done(Answer(aid, t(Intent.OUT_OF_SCOPE, lang), [], intent.value, lang, "refused", conf,
                                self._default_suggestions(lang), warnings, search_query))
         if intent == Intent.OUT_OF_SCOPE:

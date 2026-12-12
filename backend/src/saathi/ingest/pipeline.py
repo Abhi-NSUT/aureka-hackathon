@@ -29,7 +29,7 @@ from ..config import Settings
 from ..db import DB
 from ..index.store import IndexStore
 from .chunker import chunk_sections
-from .extract import Block, ExtractedPage, Section, extract_html, extract_pdf
+from .extract import extract_markdown, Block, ExtractedPage, Section, extract_html, extract_pdf
 from .facts import extract_facts, find_conflicts
 from .freshness import scan_page
 from .fetcher import Fetcher
@@ -335,12 +335,24 @@ class CrawlPipeline:
         stats = dict(discovered=0, fetched=0, changed=0, unchanged=0, duplicates=0, removed=0, blocked=0, failed=0)
         files = sorted([p for p in path.rglob("*") if p.suffix.lower() in (".html", ".htm", ".pdf")])
         # Batch files from a browser session, one JSON object per line: pages {"path", "title", "html"}
-        # or PDFs {"url", "title", "pdf_b64"} (title = the link text that pointed to the PDF).
+        # or PDFs {"url", "title", "pdf_b64"} (title = the link text that pointed to the PDF), or PDFs already
+        # converted to Markdown by a layout model {"url", "title", "markdown"}; a converted copy replaces the raw PDF.
         bundled: list[tuple[str, bytes, str, str]] = []
+        converted: dict[str, tuple[str, str, str]] = {}
+        for jf in sorted(path.rglob("*.jsonl")):
+            for line in jf.read_text(encoding="utf-8").split("\n"):
+                try:
+                    rec = json.loads(line)
+                    if "markdown" in rec:
+                        converted[rec["url"]] = (f"{jf.name}:{rec['url']}", rec["markdown"], rec.get("title") or "")
+                except (ValueError, KeyError, TypeError):
+                    continue
         for jf in sorted(path.rglob("*.jsonl")):
             for line in jf.read_text(encoding="utf-8").split("\n"):  # not splitlines(): pages can hold U+2028
                 try:
                     rec = json.loads(line)
+                    if "markdown" in rec or rec.get("url") in converted:
+                        continue
                     if "pdf_b64" in rec:
                         bundled.append((f"{jf.name}:{rec['url']}", base64.b64decode(rec["pdf_b64"]), rec["url"],
                                         rec.get("title") or ""))
@@ -349,10 +361,13 @@ class CrawlPipeline:
                                         base_url.rstrip("/") + rec["path"], ""))
                 except (ValueError, KeyError, TypeError):
                     continue
-        stats["discovered"] = len(files) + len(bundled)
+        stats["discovered"] = len(files) + len(bundled) + len(converted)
+        bundled += [(name, b"\0md\0" + md.encode(), url, title) for url, (name, md, title) in converted.items()]
         for name, raw, page_url, pdf_title in bundled:
             try:
-                if raw[:5] == b"%PDF-":
+                if raw[:4] == b"\0md\0":
+                    page = extract_markdown(raw[4:].decode(), title=pdf_title)
+                elif raw[:5] == b"%PDF-":
                     page = extract_pdf(raw, title_hint=page_url.rsplit("/", 1)[-1], title=pdf_title)
                 elif page_url.lower().endswith(".pdf"):
                     self._err(run_id, name, "skipped", "not a PDF (probably an error page)")

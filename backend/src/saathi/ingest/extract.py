@@ -209,6 +209,44 @@ def _pdf_tables(data: bytes) -> dict[int, list[list[str]]]:
     return out
 
 
+def extract_markdown(md: str, title: str = "") -> ExtractedPage:
+    """Markdown from a PDF layout model (Docling): '#' headings become sections, '|' tables become self-contained
+    rows like HTML tables, other lines stay as text. Picture placeholders and page furniture are dropped."""
+    sections: list[Section] = [Section(heading=title or "")]
+    table: list[list[str]] = []
+
+    def flush_table():
+        if table:
+            lines = _rows_to_lines(table)
+            if lines:
+                sections[-1].blocks.append(Block("table", "\n".join(lines)))
+            table.clear()
+
+    for raw in md.split("\n"):
+        line = raw.strip()
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            cells = [c for i, c in enumerate(cells) if i == 0 or c != cells[i - 1]]   # merged cells repeat their text
+            if not all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):   # the |---| separator row
+                table.append(cells)
+            continue
+        flush_table()
+        if not line or line == "<!-- image -->":
+            continue
+        m = re.match(r"#{1,6}\s+(.*)", line)
+        if m:
+            sections.append(Section(heading=_clean(m.group(1))))
+            continue
+        line = re.sub(r"^[-*]\s+", "", line)
+        if _clean(line):
+            sections[-1].blocks.append(Block("text", _clean(line)))
+    flush_table()
+    sections = [s for s in sections if s.blocks]
+    page = ExtractedPage(title=_clean(title or "PDF document"), canonical=None, sections=sections, lang="en")
+    page.lang = detect_language(page.text[:3000])
+    return page
+
+
 def extract_pdf(data: bytes, title_hint: str = "", title: str = "") -> ExtractedPage:
     """`title` (e.g. the link text that pointed to the PDF) wins over the file's own metadata, which is often
     junk such as "Microsoft Word - doc1"; `title_hint` (the file name) is the last resort."""

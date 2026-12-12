@@ -12,6 +12,10 @@ from dataclasses import dataclass, field
 
 from .pii import mask
 
+# A sentence ends at . ! ? or । followed by a capital letter, quote or Hindi text; not after "Rs." or "No.",
+# and never before a number ("Rs. 1300", "Clause 4. 2").
+SENTENCE_END = re.compile(r"(?<=[.!?।])(?<!\bRs\.)(?<!\bNo\.)(?<!\bSr\.)(?<!\bvs\.)(?<!\bMr\.)(?<!\bDr\.)\s+(?=[A-Z\"'(\u0900-\u097F])")
+
 NUM_RX = re.compile(r"(?:₹|rs\.?|inr)?\s?\d[\d,]*(?:\.\d+)?\s?(?:%|lakh|crore|years?|months?|days?)?", re.I)
 CITE_RX = re.compile(r"\[(\d+)\]")
 ACTION_CLAIM_RX = re.compile(
@@ -58,7 +62,7 @@ def verify_answer(answer: str, sources: dict[int, str]) -> OutputCheck:
     kept, dropped, bad_nums = [], [], []
     action = False
     for line in answer.split("\n"):
-        sentences = re.split(r"(?<=[.!?।])\s+", line) if line.strip() else [line]
+        sentences = re.split(SENTENCE_END, line) if line.strip() else [line]
         out_line = []
         for sent in sentences:
             if ACTION_CLAIM_RX.search(sent):

@@ -201,3 +201,20 @@ def test_pdf_lines_are_rejoined_into_sentences_but_table_rows_stay_apart():
                    "PRA Opening (One Time) Rs.15/- Rs.15/-", "PRA Maintenance (Per Annum) Rs.20/-"])
     assert out == ["Late payment charges of 15% will be levied on the due date of May 5, 2024.",
                    "PRA Opening (One Time) Rs.15/- Rs.15/-", "PRA Maintenance (Per Annum) Rs.20/-"]
+
+
+def test_a_converted_pdf_replaces_the_raw_one_and_its_tables_become_rows(tmp_path, pipeline, db):
+    import base64
+    import json as _json
+    url = "https://bank.example/pdf/charges.pdf"
+    md = ("## Schedule of charges\n\n| Fee | Amount | Amount |\n|---|---|---|\n"
+          "| Late Payment Charges | 15% of Total Amount Due | 15% of Total Amount Due |\n\n<!-- image -->\n"
+          "Charges are revised from time to time.\n")
+    (tmp_path / "raw.jsonl").write_text(_json.dumps({"url": url, "title": "Charges",
+        "pdf_b64": base64.b64encode(_tiny_pdf("Old garbled text")).decode()}) + "\n", encoding="utf-8")
+    (tmp_path / "converted.jsonl").write_text(_json.dumps({"url": url, "title": "Charges", "markdown": md}) + "\n",
+                                              encoding="utf-8")
+    pipeline.import_dir(tmp_path, base_url="https://bank.example")
+    text = db.one("SELECT text FROM pages WHERE url=?", (url,))["text"]
+    assert "Fee: Late Payment Charges | Amount: 15% of Total Amount Due" in text
+    assert "garbled" not in text and "image" not in text

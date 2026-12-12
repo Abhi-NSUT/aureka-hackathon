@@ -218,6 +218,10 @@ SAATHI_DATA_DIR=data-au uv run saathi import au_pages
 SAATHI_DATA_DIR=data-au uv run saathi serve --port 8011
 ```
 
+### Cleaner PDF text (optional)
+
+AU's fee schedules and terms are PDFs with tables and two-column pages, which plain text extraction garbles. `backend/scripts/convert_pdfs_with_docling.py` converts them once, offline, with [Docling](https://github.com/docling-project/docling) (IBM, MIT licence). It needs PyTorch, so it runs in its own environment; the server never loads it. `saathi import` uses the converted text when it's there and falls back to the plain reader otherwise.
+
 ### Run with Docker
 
 ```bash

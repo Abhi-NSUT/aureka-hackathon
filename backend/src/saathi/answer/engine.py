@@ -27,7 +27,7 @@ from ..index.store import FIGURE_RX, Hit, IndexStore, _doc_tokens
 from ..lang import META_WORDS, STOPWORDS, detect_language, normalize_query
 from ..llm import LLM
 from ..safety.injection import REFUSAL, check_input
-from ..safety.output import verify_answer
+from ..safety.output import SENTENCE_END, verify_answer
 from ..safety.pii import ID_WARNING, SECRET_WARNING, mask
 from . import calc
 from .compare import (Table, Target, catalog, clarify_ambiguous, clarify_suitable, compare_pages, compare_targets,
@@ -213,7 +213,7 @@ def _units(text: str, section: str = "", title: str = "") -> list[tuple[str, str
         if " | " in line:
             out.append((line, current or title))
             continue
-        for s in re.split(r"(?<=[.!?।])\s+", line):
+        for s in re.split(SENTENCE_END, line):
             s = s.strip()
             if not s or s.endswith("?"):
                 continue  # FAQ questions are not answers
@@ -610,13 +610,34 @@ class AnswerEngine:
         def states_it(line: str) -> bool:
             return bool(FIGURE_RX.search(line)) and len(topic & {canon.get(w, w) for w in _doc_tokens(line)}) >= need
 
+        rows = idx.search_rows(search_query, 12)
+        in_hits = {h.chunk.url for h in hits}
+
+        def usable(cov, ci, line) -> bool:
+            chunk = idx.chunks[ci]
+            if cov < 0.75 or re.search(r"calculator", chunk.url, re.I):
+                return False
+            if product and not product <= set(_doc_tokens(line + " " + chunk.title)):
+                return False
+            return chunk.url in in_hits or bool(topic & {canon.get(w, w) for w in _doc_tokens(chunk.title)})
+
+        def lead_with(ci, cov, line):
+            row = Hit(replace(idx.chunks[ci], text=line), 1.0, 1.0, 1.0, cov)
+            row.fact_row = True  # the composer quotes it first
+            return [row] + [h for h in hits if h.chunk.text != line]
+
+        # A table row labelled with exactly what was asked ("Late Payment Charges | 15% of ...") is the bank's own
+        # statement of the figure: it leads even if the top page also has a worked example with numbers.
+        for cov, ci, line in rows:
+            label = line.split(" | ", 1)[0] if " | " in line else ""
+            if label and FIGURE_RX.search(line) and usable(cov, ci, line) and \
+                    len(topic & {canon.get(w, w) for w in _doc_tokens(label)}) >= need:
+                return lead_with(ci, cov, line)
         top = hits[0].chunk if hits else None
         # a table row means what its page title and section say ("1 year | 7.25%" on an interest-rates page)
         if top and any(FIGURE_RX.search(x) and len(topic & {canon.get(w, w) for w in _doc_tokens(f"{x} {top.title} {top.section}")}) >= need
                        for x in top.text.split("\n")):
             return hits  # the chosen page already states the figure (e.g. a rates table): keep it
-        rows = idx.search_rows(search_query, 12)
-        in_hits = {h.chunk.url for h in hits}
         rows.sort(key=lambda r: idx.chunks[r[1]].url not in in_hits)  # stable: rows from pages already found first
         for cov, ci, line in rows:
             if cov < 0.75:

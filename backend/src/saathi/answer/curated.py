@@ -16,7 +16,7 @@ from typing import Any
 
 from ..db import DB
 from ..lang import normalize_query
-from ..safety.output import numbers_in
+from ..safety.output import SENTENCE_END, numbers_in
 from .compare import products_in
 
 LANGS = ("en", "hi", "hinglish")
@@ -53,7 +53,7 @@ def _windows(texts: list[str]) -> list[tuple[set[str], str]]:
     before it when that line is a short label ("Late payment charges:" above its figures)."""
     out = []
     for text in texts:
-        units = [u.strip() for line in text.split("\n") for u in re.split(r"(?<=[.!?।])\s+", line) if u.strip()]
+        units = [u.strip() for line in text.split("\n") for u in re.split(SENTENCE_END, line) if u.strip()]
         for i, unit in enumerate(units):
             win = f"{units[i - 1]} {unit}" if i and len(units[i - 1].split()) <= 8 else unit
             nums = numbers_in(win)
@@ -145,7 +145,7 @@ class Curated:
             raise CuratedError(409, "a source page is no longer in the index")
         windows = _windows([p["text"] or "" for p in pages.values()])
         for lang, text in json.loads(row["answers_json"]).items():
-            for sentence in re.split(r"(?<=[.!?।])\s+", text):
+            for sentence in re.split(SENTENCE_END, text):
                 if not _supported(sentence, windows):
                     raise CuratedError(422, f"the {lang} answer states {', '.join(sorted(numbers_in(sentence)))} but no "
                                             f"passage on its source pages has those numbers with the same topic: "

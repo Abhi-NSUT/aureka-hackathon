@@ -57,6 +57,7 @@ RATE_Q_RX = re.compile(r"\b(rates?|interest|byaj|roi)\b|(ब्याज|दर)
 TITLE_GENERIC = {"interest", "rate", "rates", "au", "bank", "small", "finance", "for", "of", "the", "and", "on", "in",
                  "amount", "amounts", "lesser", "less", "than", "crore", "crores", "lakh", "upto", "up", "to", "pa",
                  "annum", "applicable", "online", "apply", "latest", "year", "years", "month", "months", "day", "days"}
+NEGATION_RX = re.compile(r"\b(no|not|never|without|nahi|nahin|na|bina)\b|n't|(नहीं|बिना)", re.I)
 FIND_RX = re.compile(r"\b(where (can|do|would) i (find|get|see|check)|where is|link (to|for)|kahan (milega|milegi|milenge|hai|dekhein|dekhu)|kidhar)\b|कहाँ", re.I)
 CONTACT_QUERY = "customer care contact grievance complaint"
 
@@ -265,7 +266,7 @@ class AnswerEngine:
         turns = state["turns"] = state["turns"] if "turns" in state else self.sessions.get(session_id)
         cache_key = None
         if not turns and not pii.has_secret and self.s.answer_cache_ttl_s > 0:  # first turn: no context to depend on
-            cache_key = self._cache_key(text, lang)
+            cache_key = self._cache_key(text, lang, intent.value)
             hit = self._cache_get(cache_key)
             if hit:
                 ans, turn = hit
@@ -408,9 +409,21 @@ class AnswerEngine:
             c.overdue = c.checked_at is not None and c.checked_at < limit
 
     # ------------------------------------------------------------------ repeat-question cache
-    def _cache_key(self, masked_text: str, lang: str) -> str:
-        wording = " ".join(re.findall(r"\w+", masked_text.lower()))  # case, spacing and punctuation ignored
-        return hashlib.sha256(f"{self.db.live_version()}|{lang}|{wording}".encode()).hexdigest()
+    def _cache_key(self, masked_text: str, lang: str, intent: str = "") -> str:
+        """Same key words, any phrasing: "What is the FD interest rate?" and "fixed deposit interest rates"
+        share an answer. Words are mapped the way search maps them (glossary, plurals, filler removed), but
+        with no spelling correction; numbers, negation and "where can I find" stay part of the key, so any
+        extra or different word ("senior", "1 year", "no fee") is a different question."""
+        words = sorted(set(normalize_query(masked_text)))
+        if not words:
+            words = re.findall(r"\w+", masked_text.lower())
+        flags = ["~" + "+".join(products_in(masked_text))]  # in order: "home loan for car" is not "car loan for home"
+        if NEGATION_RX.search(masked_text):
+            flags.append("~neg")
+        if FIND_RX.search(masked_text):
+            flags.append("~find")
+        # the question type too: "best credit card" (info) and "which card is best for me" (advice) differ
+        return hashlib.sha256(f"{self.db.live_version()}|{lang}|{intent}|{' '.join(words + flags)}".encode()).hexdigest()
 
     def _cache_get(self, key: str) -> tuple[Answer, Turn] | None:
         row = self.db.one("SELECT body, created_at FROM answer_cache WHERE key=? AND version_id=?",

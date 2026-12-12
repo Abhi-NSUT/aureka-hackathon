@@ -81,3 +81,23 @@ def test_sources_carry_when_they_were_checked(settings, db, demo_store):
     db.execute("UPDATE pages SET last_fetched = ?", (time.time() - 3 * 86400,))   # refresh stopped 3 days ago
     b = e.answer("k2", "What is the personal loan interest rate?")             # cached, but dated afresh
     assert b.cached and all(c.overdue for c in b.citations)
+
+
+def test_cache_matches_key_words_not_exact_wording(settings, db, demo_store):
+    e = AnswerEngine(settings, db, demo_store)
+    a = e.answer("w1", "What is the personal loan interest rate?")
+    b = e.answer("w2", "personal loan interest rates")                 # same key words, other phrasing
+    assert b.cached and b.text == a.text
+
+
+def test_cache_keeps_different_questions_apart(settings, db, demo_store):
+    e = AnswerEngine(settings, db, demo_store)
+    e.answer("d1", "What is the FD interest rate?")
+    assert not e.answer("d2", "What is the FD interest rate for senior citizens?").cached  # extra word
+    e.answer("d3", "FD rate for 1 year")
+    assert not e.answer("d4", "FD rate for 2 years").cached                                # other number
+    e.answer("d5", "Is there a processing fee on personal loans?")
+    assert not e.answer("d6", "Is there no processing fee on personal loans?").cached     # negation
+    assert not e.answer("d7", "Where can I find the personal loan interest rate?").cached  # adds a page link
+    e.answer("d8", "home loan for a car")
+    assert not e.answer("d9", "car loan for a home").cached                                # word order of products

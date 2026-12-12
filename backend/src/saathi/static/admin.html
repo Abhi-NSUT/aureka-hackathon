@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AU Saathi Admin</title>
 <style>
-  :root { --brand: #5B2A86; --deep: #2A0F4C; --accent: #C2410C; --soft: #F4F0FA; --line: #E4DAF0; --ink: #1F1530; --muted: #6B6478; --ok: #0B7A6B; --bad: #B3261E; }
+  :root { --brand: #0F5F66; --deep: #0B3B40; --accent: #1D4ED8; --soft: #EEF5F6; --line: #D5E3E5; --ink: #12212B; --muted: #4A5A66; --ok: #0B7A6B; --bad: #B3261E; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #FAF8FD; }
   header { background: var(--deep); color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
@@ -114,8 +114,8 @@
     <form id="cfgForm">
       <div class="cfg">
         <label>Title<input id="cfgTitle" maxlength="40" placeholder="AU Saathi"></label>
-        <label>Brand colour<input id="cfgBrand" placeholder="#5B2A86" pattern="#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"></label>
-        <label>Accent colour<input id="cfgAccent" placeholder="#C2410C" pattern="#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"></label>
+        <label>Brand colour<input id="cfgBrand" placeholder="#0F5F66" pattern="#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"></label>
+        <label>Accent colour<input id="cfgAccent" placeholder="#1D4ED8" pattern="#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"></label>
         <label>Show first to (% of visitors)<input id="cfgPct" type="number" min="1" max="100" value="10"></label>
         <label class="wide">Greeting<textarea id="cfgGreeting" rows="2" maxlength="400"></textarea></label>
         <label class="wide">Reason for the change<input id="cfgNote" maxlength="300" placeholder="e.g. Diwali greeting"></label>
@@ -203,7 +203,7 @@
   });
 
   // ---------------------------------------------------------------- operations
-  var opsHours = 24, BRAND = "#5B2A86";
+  var opsHours = 24, BRAND = "#0F5F66";
   function fmtNum(n) { return n == null ? "-" : n >= 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "K" : n.toLocaleString("en-IN"); }
   function fmtPct(r) { return r == null ? "-" : (r * 100).toFixed(r < 0.1 ? 1 : 0) + "%"; }
   function niceMax(v) { if (!v) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].map(function (m) { return m * p; }).filter(function (x) { return x >= v; })[0]; }

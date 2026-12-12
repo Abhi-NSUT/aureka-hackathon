@@ -56,7 +56,7 @@
   };
 
   var CSS = [
-    ":host{all:initial;--brand:#5B2A86;--accent:#C2410C;--ink:#1F1530;--muted:#6B6478;--bg:#fff;--soft:#F4F0FA;--line:#E4DAF0;",
+    ":host{all:initial;--brand:#0F5F66;--accent:#1D4ED8;--ink:#12212B;--muted:#4A5A66;--bg:#fff;--soft:#EEF5F6;--line:#D5E3E5;",
     "font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans','Noto Sans Devanagari',sans-serif;font-size:15px;line-height:1.45;color:var(--ink)}",
     "*{box-sizing:border-box}",
     "button{font:inherit;cursor:pointer}",

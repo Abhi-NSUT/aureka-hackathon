@@ -52,7 +52,7 @@ class WidgetConfig(BaseModel):
         if v is None:
             return v
         if not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", v):
-            raise ValueError("use a hex colour such as #5B2A86")
+            raise ValueError("use a hex colour such as #0F5F66")
         if not readable_on_white(v):
             raise ValueError("too light: white text on it would be below 4.5:1 contrast")
         return v

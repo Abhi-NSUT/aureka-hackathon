@@ -14,8 +14,10 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import time
 import uuid
+from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -434,6 +436,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Widget branding: the canary version for its share of visitors, otherwise live."""
         vid, body = svc().config.for_visitor(x_saathi_visitor)
         return {"version": API_VERSION, "config_version": vid} | body
+
+    @app.get("/v1/about")
+    def about():
+        """What the demo page shows: how many pages are indexed, from which site, and how fresh they are."""
+        db = svc().db
+        rows = db.all("SELECT url, last_fetched FROM pages WHERE status='ok'")
+        hosts = Counter(re.sub(r"^https?://(www\.)?", "", r["url"]).split("/")[0] for r in rows)
+        fetched = [r["last_fetched"] for r in rows if r["last_fetched"]]
+        return {"pages": len(rows), "source": hosts.most_common(1)[0][0] if hosts else None,
+                "updated": max(fetched) if fetched else None, "index_version": db.live_version(),
+                "languages": ["English", "हिन्दी", "Hinglish"]}
 
     # ------------------------------------------------------------------ static
     @app.get("/widget/v1/widget.js")

@@ -172,18 +172,66 @@ def _unwrap(lines: list[str]) -> list[str]:
     return out
 
 
+def _rows_to_lines(rows: list[list[str | None]], caption: str = "") -> list[str]:
+    """PDF table rows as self-contained lines, like HTML tables: 'Header: value | Header: value'. Cells merged
+    across rows come back empty; the first column carries its value down (e.g. a fee category over its rows)."""
+    rows = [[_clean((c or "").replace("\n", " ")) for c in r] for r in rows if r and any(c for c in r)]
+    if len(rows) < 2:
+        return []
+    header = rows[0]
+    has_header = all(header) and not any(re.search(r"\d{2,}", h) for h in header)
+    body = rows[1:] if has_header else rows
+    lines, carry = ([caption] if caption else []), ""
+    for r in body:
+        if r and not r[0] and carry and any(r[1:]):
+            r = [carry] + r[1:]
+        carry = r[0] or carry
+        if has_header and len(r) == len(header):
+            line = " | ".join(f"{h}: {v}" for h, v in zip(header, r) if v and v != h)
+        else:
+            line = " | ".join(c for c in r if c)
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _pdf_tables(data: bytes) -> dict[int, list[list[str]]]:
+    """Table rows per page (1-based), each table as self-contained lines."""
+    import pdfplumber
+
+    out: dict[int, list[list[str]]] = {}
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for i, page in enumerate(pdf.pages, 1):
+            for t in page.find_tables():
+                lines = _rows_to_lines(t.extract())
+                if lines:
+                    out.setdefault(i, []).append(lines)
+    return out
+
+
 def extract_pdf(data: bytes, title_hint: str = "", title: str = "") -> ExtractedPage:
     """`title` (e.g. the link text that pointed to the PDF) wins over the file's own metadata, which is often
     junk such as "Microsoft Word - doc1"; `title_hint` (the file name) is the last resort."""
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data))
+    try:
+        tables = _pdf_tables(data)
+    except Exception:  # an unusual file: plain text alone is still fine
+        tables = {}
     sections = []
     for i, p in enumerate(reader.pages, 1):
         txt = (p.extract_text() or "").strip()
-        if txt:
-            lines = _unwrap([_clean(line) for line in txt.splitlines() if _clean(line)])
-            sections.append(Section(heading=f"Page {i}", blocks=[Block("text", line) for line in lines]))
+        blocks = [Block("text", line) for line in _unwrap([_clean(x) for x in txt.splitlines() if _clean(x)])]
+        # pypdf keeps reading order on multi-column pages; pdfplumber keeps table rows together. A table is added
+        # only when its words also appear in pypdf's text, so a table read across mixed-up columns is left out.
+        page_words = set(re.findall(r"[a-z]{3,}", txt.lower()))
+        for lines in tables.get(i, []):
+            words = re.findall(r"[a-z]{3,}", " ".join(lines).lower())
+            if words and sum(w in page_words for w in words) / len(words) >= 0.9:
+                blocks.append(Block("table", "\n".join(lines)))
+        if blocks:
+            sections.append(Section(heading=f"Page {i}", blocks=blocks))
     meta_title = (reader.metadata.title if reader.metadata else None) or ""
     if re.search(r"microsoft|\.docx?$|^untitled|^document\d*$", meta_title, re.I):
         meta_title = ""

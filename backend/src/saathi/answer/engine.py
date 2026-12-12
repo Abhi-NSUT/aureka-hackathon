@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 from collections import deque
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from difflib import SequenceMatcher
 
@@ -23,7 +23,7 @@ import numpy as np
 
 from ..config import Settings
 from ..db import DB
-from ..index.store import Hit, IndexStore, _doc_tokens
+from ..index.store import FIGURE_RX, Hit, IndexStore, _doc_tokens
 from ..lang import META_WORDS, STOPWORDS, detect_language, normalize_query
 from ..llm import LLM
 from ..safety.injection import REFUSAL, check_input
@@ -33,6 +33,7 @@ from . import calc
 from .compare import (Table, Target, catalog, clarify_ambiguous, clarify_suitable, compare_pages, compare_targets,
                       has_devanagari, page_facts, products_in, rows_to_table, table_as_text)
 from . import catalog as product_list
+from .curated import GENERIC as CURATED_GENERIC
 from .curated import Curated
 from .router import Intent, classify, clearly_off_topic, t
 
@@ -68,6 +69,9 @@ TITLE_GENERIC = {"interest", "rate", "rates", "au", "bank", "small", "finance", 
                  "annum", "applicable", "online", "apply", "latest", "year", "years", "month", "months", "day", "days"}
 NEGATION_RX = re.compile(r"\b(no|not|never|without|nahi|nahin|na|bina)\b|n't|(नहीं|बिना)", re.I)
 FIND_RX = re.compile(r"\b(where (can|do|would) i (find|get|see|check)|where is|link (to|for)|kahan (milega|milegi|milenge|hai|dekhein|dekhu)|kidhar)\b|कहाँ", re.I)
+YESNO_RX = re.compile(r"(do|does|is|are|can|will|did|has|have)\b", re.I)
+LIST_ASK_RX = re.compile(r"\b(documents?|papers?|eligib\w*|features?|benefits?|kya kya|dastavez|kagaz)\b|दस्तावेज़|पात्रता", re.I)
+STEPS_RX = re.compile(r"\b(how (do|can|to|should)|steps?|process|procedure|kaise|tarika)\b|कैसे|प्रक्रिया", re.I)
 SAVE_INVEST_RX = re.compile(r"\b(save|saving|savings|invest|investment|bachat|bachana|nivesh)\b|बचत|निवेश", re.I)
 SUPERLATIVE_RX = re.compile(r"\b(cheapest|lowest|highest|best|top|sabse|sasta)\b|सबसे", re.I)
 COMPARE_LABEL = {"en": "Compare {a} and {b}", "hinglish": "{a} aur {b} ki tulna", "hi": "{a} और {b} की तुलना"}
@@ -323,6 +327,8 @@ class AnswerEngine:
         if intent in (Intent.INFO, Intent.OUT_OF_SCOPE):  # problems and requests need the help page, not the product page
             hits = self._match_product_kind(hits, text)
         hits = self._lead_with_rate_page(hits, text, search_query, idx)
+        if intent == Intent.INFO and QUANT_RX.search(text) and not COMPARE_RX.search(text) and not YESNO_RX.match(text.strip()):
+            hits = self._lead_with_fact_row(hits, search_query, idx)
 
         if intent == Intent.OUT_OF_SCOPE and (conf < 0.6 or clearly_off_topic(text)):
             return done(Answer(aid, t(Intent.OUT_OF_SCOPE, lang), [], intent.value, lang, "refused", conf,
@@ -587,6 +593,48 @@ class AnswerEngine:
             rows = self.db.all("SELECT url, title, text FROM pages")
             self._products = (version, product_list.build([(r["url"], r["title"] or "", r["text"] or "") for r in rows]))
         return self._products[1]
+
+    @staticmethod
+    def _lead_with_fact_row(hits: list[Hit], search_query: str, idx) -> list[Hit]:
+        """A fee, rate, limit or balance question is answered from the line that states the figure: the row is
+        searched for directly (it can sit deep inside a long PDF that ranks low as a whole). The row must name
+        what was asked (not just the product) and the product (in the row or its page title)."""
+        q = set(normalize_query(search_query, idx.vocab)) - META_WORDS - STOPWORDS
+        canon = {"charges": "fee", "charge": "fee", "fees": "fee", "rate": "interest", "roi": "interest"}
+        topic = {canon.get(w, w) for w in q - CURATED_GENERIC if w.isalpha()}
+        if not topic:
+            return hits
+        need = min(2, len(topic))
+        product = {w for w in q & CURATED_GENERIC if w not in ("bank", "au", "small", "finance", "customer", "year",
+                                                            "month", "day", "rs", "inr")}
+        def states_it(line: str) -> bool:
+            return bool(FIGURE_RX.search(line)) and len(topic & {canon.get(w, w) for w in _doc_tokens(line)}) >= need
+
+        top = hits[0].chunk if hits else None
+        # a table row means what its page title and section say ("1 year | 7.25%" on an interest-rates page)
+        if top and any(FIGURE_RX.search(x) and len(topic & {canon.get(w, w) for w in _doc_tokens(f"{x} {top.title} {top.section}")}) >= need
+                       for x in top.text.split("\n")):
+            return hits  # the chosen page already states the figure (e.g. a rates table): keep it
+        rows = idx.search_rows(search_query, 12)
+        in_hits = {h.chunk.url for h in hits}
+        rows.sort(key=lambda r: idx.chunks[r[1]].url not in in_hits)  # stable: rows from pages already found first
+        for cov, ci, line in rows:
+            if cov < 0.75:
+                continue
+            if product and not product <= set(_doc_tokens(line + " " + idx.chunks[ci].title)):
+                continue  # "home loan processing fee" is not answered from a personal-loan row
+            if not states_it(line):
+                continue
+            chunk = idx.chunks[ci]
+            if re.search(r"calculator", chunk.url, re.I):
+                continue  # worked examples, not the bank's terms
+            title_topic = topic & {canon.get(w, w) for w in _doc_tokens(chunk.title)}
+            if chunk.url not in in_hits and not title_topic:
+                continue  # a page search did not find counts only if its title is about the asked-for figure
+            row = Hit(replace(chunk, text=line), 1.0, 1.0, 1.0, cov)
+            row.fact_row = True  # the composer quotes it first
+            return [row] + [h for h in hits if h.chunk.text != line]
+        return hits
 
     @staticmethod
     def _match_product_kind(hits: list[Hit], question: str) -> list[Hit]:
@@ -861,7 +909,7 @@ class AnswerEngine:
         w_total = sum(w.values())
         q_nums = {tk for tk in q if tk.isdigit()}
         compare = bool(COMPARE_RX.search(question))
-        quant = bool(QUANT_RX.search(question))
+        quant = bool(QUANT_RX.search(question)) and not YESNO_RX.match(question.strip())  # "Do current accounts earn interest?"
         money_q = bool(MONEY_RX.search(question))  # "age limit" wants a number, not a rupee amount
 
         def score(text_toks: set[str], ctx_toks: set[str]) -> float:
@@ -876,7 +924,7 @@ class AnswerEngine:
             cur_ctx, cur = None, []
             units = [(u, ctx) for u, ctx in _units(h.chunk.text, h.chunk.section, h.chunk.title)
                      if (lang == "hi" or not re.search(r"[\u0900-\u097F]", u))
-                     and (" | " in u or len(u.split(":", 1)[-1].split()) >= 3)]
+                     and (" | " in u or len((u if u.rstrip().endswith(":") else u.split(":", 1)[-1]).split()) >= 3)]
             for pos, (u, ctx) in enumerate(units + [("", "\0end")]):
                 if ctx != cur_ctx and cur:
                     text_toks = set().union(*(_doc_tokens(x) for x, _ in cur)) | set(_doc_tokens(cur_ctx or ""))
@@ -911,18 +959,36 @@ class AnswerEngine:
         if not groups:
             return "", []
         best = max(g[0] for g in groups)
+        if getattr(hits[0], "fact_row", False):  # the line stating the asked-for figure leads
+            groups = [(best + 0.01 if g[1] == 0 else g[0], *g[1:]) for g in groups]
+            best += 0.01
         groups.sort(key=lambda g: -g[0])
-        picked, n_units = [], 0
-        limit = 8 if compare else (10 if quant else 7)
+        # Short answers: the best part first, near-duplicates dropped, a few lines (more for steps or comparisons)
+        limit = 8 if compare else (7 if STEPS_RX.search(question) or LIST_ASK_RX.search(question) else 6)
+        picked, n_units, seen = [], 0, []
         for g in groups:
             if g[0] < 0.55 * best or (g[1] > 0 and g[0] < 0.85 * best):
                 continue
-            take = g[3][: max(1, limit - n_units)]
-            picked.append((g[1], g[2], take))
-            n_units += len(take)
+            take = []
+            for u in g[3]:
+                if " | " not in u[0]:  # table rows differ in their first cell; only sentences can repeat
+                    toks = set(_doc_tokens(u[0]))
+                    if any(len(toks & o) / max(1, len(toks | o)) >= 0.75 for o in seen):
+                        continue
+                    seen.append(toks)
+                take.append(u)
+                if n_units + len(take) >= limit:
+                    break
+            if take:
+                picked.append((g[1], g[2], take))
+                n_units += len(take)
             if n_units >= limit:
                 break
-        picked.sort(key=lambda g: (g[0], g[1]))
+        # sources stay in the order search chose them; within each source its best part comes first
+        lead = {}
+        for i, g in enumerate(picked):
+            lead.setdefault(g[0], i)
+        picked = sorted(picked, key=lambda g: (g[0], picked.index(g) != lead[g[0]], g[1]))
         used_ci = sorted({g[0] for g in picked})
         renum = {ci: i + 1 for i, ci in enumerate(used_ci)}
         lines = [t("lead", lang)]

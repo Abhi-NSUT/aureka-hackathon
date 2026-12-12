@@ -34,6 +34,8 @@ def _doc_tokens(text: str) -> list[str]:
     return out
 
 
+FIGURE_RX = re.compile(r"\d\s*%|₹\s?\d|\brs\.?\s?\d|\binr\s?\d|\b\d[\d,]*(\.\d+)?\s*(lakh|crore|days?|months?|years?)\b|"
+                       r"\b(nil|free|waived)\b", re.I)
 FINE_PRINT_RX = re.compile(r"\b(terms|conditions|disclaimer|t&c|tnc)\b", re.I)
 
 
@@ -52,6 +54,36 @@ class HybridIndex:
         # that merely repeats those words
         self.title_sets = [set(_doc_tokens(c.title + " " + c.url.rsplit("/", 1)[-1].replace("-", " "))) for c in chunks]
         self.fine_print = np.array([bool(FINE_PRINT_RX.search(c.section or "")) for c in chunks]) if chunks else np.zeros(0, bool)
+        # Lines that state a figure (table rows, "label: value" lines), each searchable on its own with its page
+        # title, so a fee row deep inside a long PDF can be found directly.
+        self.rows: list[tuple[int, str]] = []
+        seen = set()
+        for ci, c in enumerate(chunks):
+            for line in c.text.split("\n"):
+                line = line.strip()
+                if not FIGURE_RX.search(line) or len(line.split()) > 40 or (c.url, line) in seen:
+                    continue
+                if " | " in line or ":" in line or len(line.split()) <= 25:
+                    seen.add((c.url, line))
+                    self.rows.append((ci, line))
+        self.row_tokens = [_doc_tokens(f"{line} {chunks[ci].title}") for ci, line in self.rows]
+        self.row_bm25 = BM25Okapi(self.row_tokens) if self.rows else None
+
+    def search_rows(self, query: str, k: int = 8) -> list[tuple[float, int, str]]:
+        """Figure-bearing lines for a question: (share of query words in the line or its page title, chunk, line)."""
+        if not self.row_bm25:
+            return []
+        q = [t for t in normalize_query(query, self.vocab) if t.isalpha()]
+        if not q:
+            return []
+        scores = self.row_bm25.get_scores(q)
+        out = []
+        for i in np.argsort(-scores)[:k]:
+            if scores[i] <= 0:
+                break
+            toks = set(self.row_tokens[i])
+            out.append((sum(t in toks for t in set(q)) / len(set(q)), self.rows[i][0], self.rows[i][1]))
+        return out
 
     def search(self, query: str, k: int = 6, extra_terms: list[str] | None = None) -> list[Hit]:
         if not self.chunks:

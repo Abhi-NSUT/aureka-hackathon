@@ -77,6 +77,32 @@ SUPERLATIVE_RX = re.compile(r"\b(cheapest|lowest|highest|best|top|sabse|sasta)\b
 COMPARE_LABEL = {"en": "Compare {a} and {b}", "hinglish": "{a} aur {b} ki tulna", "hi": "{a} और {b} की तुलना"}
 COMPARE_ASK = {"en": "Compare {a} and {b}", "hinglish": "{a} aur {b} mein kya antar hai?", "hi": "{a} और {b} में क्या अंतर है?"}
 CONTACT_QUERY = "customer care contact grievance complaint"
+# Follow-up questions offered under an answer: (aspect, words that show the page covers it, question per language).
+NEXT_ASPECTS: list[tuple[str, re.Pattern, dict[str, str]]] = [
+    ("rate", re.compile(r"interest rate|rate of interest|\d\s*% p\.?\s?a|\bbyaj\b|ब्याज", re.I),
+     {"en": "What is the {p} interest rate?", "hinglish": "{p} ka interest rate kya hai?", "hi": "{p} की ब्याज दर क्या है?"}),
+    ("fee", re.compile(r"\b(charges|fees?|processing fee)\b|शुल्क|चार्ज", re.I),
+     {"en": "What are the {p} charges?", "hinglish": "{p} ke charges kya hain?", "hi": "{p} के शुल्क क्या हैं?"}),
+    ("docs", re.compile(r"\bdocuments?\b|दस्तावेज़", re.I),
+     {"en": "What documents do I need for {p}?", "hinglish": "{p} ke liye kaun se documents chahiye?",
+      "hi": "{p} के लिए कौन से दस्तावेज़ चाहिए?"}),
+    ("elig", re.compile(r"\beligib\w*|पात्रता", re.I),
+     {"en": "Who is eligible for {p}?", "hinglish": "{p} ke liye eligibility kya hai?", "hi": "{p} के लिए पात्रता क्या है?"}),
+    ("apply", re.compile(r"\bhow (to|do i|can i) (apply|open)|\bapply (now|online)\b|\bopen (an? )?(account|fd)\b|kaise|कैसे", re.I),
+     {"en": "How do I apply for {p}?", "hinglish": "{p} ke liye apply kaise karein?", "hi": "{p} के लिए आवेदन कैसे करें?"}),
+]
+
+
+def _product_name(title: str) -> str:
+    """'AU Personal Loan | AU Small Finance Bank' -> 'Personal Loan'; '' for pages that aren't about one product."""
+    t = re.split(r"\s+[|–-]\s+", title or "")[0]
+    t = re.split(r"\s+(interest rates?|rates? of interest|charges|schedule of charges)\b", t, flags=re.I)[0]  # "Savings Account Interest Rates"
+    t = re.sub(r"\b(AU|Small Finance Bank|Bank)\b", " ", t).strip(" :,")
+    t = re.sub(r"\s+", " ", t)
+    if not t or len(t) > 32 or re.search(r"\?|\b(how|what|why|faq|terms|conditions|calculator|rates?|charges|schedule|"
+                                         r"policy|form|support|contact)\b", t, re.I):
+        return ""
+    return t
 HANDOFF_QUERY = "contact us customer care toll free call email whatsapp video call visit branch complaint"
 # A line that tells the customer how to reach the bank: a phone number, an email address, or a named channel.
 CONTACT_LINE_RX = re.compile(r"\b1[86]00(?:[\s\u2011-]?\d){6,8}\b|[\w.+-]+@[\w-]+\.[a-z]{2,}", re.I)
@@ -471,7 +497,7 @@ class AnswerEngine:
         if outcome == "not_found":
             table = None
         ans = Answer(aid, "\n\n".join(p for p in parts if p), cites, intent.value, lang, outcome, round(conf, 3),
-                     self._suggestions(cites, lang), warnings, search_query,
+                     self._suggestions(cites, lang, text), warnings, search_query,
                      table=table.to_dict() if table else None, clarify=clarify)
         turn = Turn(text, search_query, self._topic_terms(q_tokens), [c.url for c in cites])
         turns.append(turn)
@@ -1155,16 +1181,27 @@ class AnswerEngine:
                 return t("expired" if r["kind"] == "expired" else "dated", lang).format(date=shown, what=what)
         return ""
 
-    def _suggestions(self, cites: list[Citation], lang: str) -> list[str]:
+    def _suggestions(self, cites: list[Citation], lang: str, question: str = "") -> list[str]:
         vid = self.db.live_version()
         if not cites or not vid:
             return self._default_suggestions(lang)
+        # Next questions about the same product: the aspects its page covers that this question didn't ask about.
+        product = _product_name(cites[0].title)
+        if product:
+            page = self.db.one("SELECT text FROM pages WHERE url=?", (cites[0].url,))
+            text = (page or {}).get("text") or ""
+            asked = {k for k, rx, _ in NEXT_ASPECTS if rx.search(question)}
+            out = [q[lang].format(p=product) for k, rx, q in NEXT_ASPECTS if k not in asked and rx.search(text)]
+            if out:
+                return out[:3]
         used = {c.section for c in cites}
         rows = self.db.all(
             "SELECT DISTINCT section FROM chunks WHERE version_id=? AND url=? ORDER BY ord", (vid, cites[0].url))
         out = []
         for r in rows:
             sec = r["section"].split(";")[0].strip()
+            if re.search(r"faq|terms|condition|things to know|great things|not sure|customer support|disclaimer", sec, re.I):
+                continue  # page furniture, not a topic
             if sec and r["section"] not in used and len(sec) < 40:
                 out.append({"en": f"Tell me about {sec.lower()}", "hinglish": f"{sec} ke baare mein batao",
                             "hi": f"{sec} के बारे में बताएँ"}[lang])

@@ -277,3 +277,26 @@ def test_asking_for_a_person_gets_official_contact_lines_and_nothing_is_collecte
 def test_fd_penalty_words_are_not_added_to_loan_questions():
     from saathi.lang import normalize_query
     assert "withdrawal" not in normalize_query("Personal loan jaldi chukane par kitna charge lagta hai?")
+
+
+def test_follow_up_suggestions_name_the_product_and_skip_page_furniture():
+    from saathi.answer.engine import _product_name
+    assert _product_name("AU Personal Loan | AU Small Finance Bank") == "Personal Loan"
+    assert _product_name("Savings Account Interest Rates") == "Savings Account"
+    assert _product_name("How do I block my Debit Card?") == ""
+    assert _product_name("Terms and Conditions: NEFT") == ""
+
+
+def test_misspellings_are_fixed_toward_banking_words_with_the_same_first_letter():
+    from saathi.lang import normalize_query
+    vocab = {"loan", "clone", "card", "cra", "annual", "manual", "change", "charge", "address", "net", "banking",
+             "home", "credit", "fee", "fixed", "deposit", "interest", "rate"}
+    assert normalize_query("documnets for home lone", vocab)[-1] == "loan"
+    assert normalize_query("credit crad anual fee", vocab) == ["credit", "card", "annual", "fee"]
+    assert normalize_query("chnage adress", vocab) == ["change", "address"]
+    assert normalize_query("wat is fixd deposit intrest rate", vocab) == ["fixed", "deposit", "interest", "rate"]
+
+
+def test_short_real_words_are_not_respelled():
+    from saathi.lang import normalize_query
+    assert "car" in normalize_query("car loan ka byaj kitna hai?", {"card", "loan", "interest"})

@@ -26,6 +26,7 @@ AMBIGUOUS_MARKERS = {"me", "h", "ho", "par", "pe", "ya", "ye", "kar", "wo", "plz
 
 # Hindi / Hinglish -> English search terms (as used on bank web pages).
 GLOSSARY: dict[str, str] = {
+    "netbanking": "net banking", "internetbanking": "internet banking", "mobilebanking": "mobile banking",
     # Roman Hindi
     "byaj": "interest", "byaaj": "interest", "biyaj": "interest", "khata": "account", "khaata": "account",
     "khate": "account", "kholna": "open", "kholne": "open", "kholu": "open", "khole": "open",
@@ -40,7 +41,7 @@ GLOSSARY: dict[str, str] = {
     "minimum": "minimum", "nyuntam": "minimum",
     "jurmana": "penalty", "todne": "withdrawal", "todna": "withdrawal", "todu": "withdrawal", "jaldi": "premature",
     "farak": "difference", "fark": "difference", "antar": "difference", "complain": "complaint",
-    "eligible": "eligibility", "crd": "card", "fe": "fee", "yr": "year", "yrs": "years", "wat": "what", "fixd": "fixed",
+    "eligible": "eligibility", "crd": "card", "fe": "fee", "yr": "year", "yrs": "years", "fixd": "fixed",
     "wrongly": "wrong", "debited": "debit", "balance": "balance", "baki": "balance", "dar": "rate",
     "avadhi": "tenure", "samay": "tenure", "saal": "years", "mahina": "month", "mahine": "months",
     "fd": "fixed deposit", "rd": "recurring deposit", "kyc": "kyc", "atm": "atm",
@@ -113,7 +114,7 @@ HINDI_STOPWORDS = {
 }
 
 STOPWORDS = HINDI_STOPWORDS | {
-    "the", "a", "an", "is", "are", "of", "to", "for", "in", "on", "and", "or", "what", "which", "how", "do", "does",
+    "the", "a", "an", "wat", "wht", "is", "are", "of", "to", "for", "in", "on", "and", "or", "what", "which", "how", "do", "does",
     "i", "my", "me", "can", "you", "your", "with", "be", "it", "this", "that", "at", "by", "from", "as", "about",
     "please", "tell", "much", "any", "there", "get", "have", "has", "will", "should", "would", "could", "we",
     "am", "im", "was", "were", "been", "being", "did", "done", "doing", "who", "whom", "whose", "why", "when",
@@ -189,9 +190,52 @@ def normalize_query(text: str, vocab: set[str] | None = None) -> list[str]:
         if tok in STOPWORDS:
             continue
         tok = stem(tok)
-        if vocab and tok not in vocab and len(tok) >= 4 and tok.isalpha():
-            match = get_close_matches(tok, vocab, n=1, cutoff=0.8)
-            if match:
-                tok = match[0]
+        if vocab and tok not in vocab and len(tok) >= 3 and tok.isalpha():
+            fixed = _correct(tok, vocab)
+            if fixed is None:
+                continue
+            for t in fixed:
+                if t not in STOPWORDS:  # "wat" -> "what" is a stopword like any other
+                    out.append(t)
+            continue
         out.append(tok)
     return out
+
+
+# Words customers type most in banking questions. A misspelling is matched against these first, and only against
+# words starting with the same letter: "lone" -> "loan" (not "clone"), "crad" -> "card", "chnage" -> "change".
+BANK_LEXICON = {
+    "account", "address", "advance", "annual", "apply", "balance", "banking", "beneficiary", "block", "branch",
+    "card", "cash", "change", "charge", "cheque", "close", "credit", "customer", "debit", "deposit", "document",
+    "eligibility", "eligible", "fee", "fixed", "gold", "home", "interest", "limit", "loan", "locker", "minimum",
+    "mobile", "nominee", "number", "open", "password", "payment", "penalty", "personal", "pin", "rate", "recurring",
+    "reset", "saving", "savings", "senior", "statement", "tax", "transfer", "update", "vehicle", "withdrawal",
+}
+
+
+def _swap_ratio(a: str, b: str) -> float:
+    """Similarity that counts one swap of neighbouring letters ("crad"/"card") as a single small slip."""
+    from difflib import SequenceMatcher
+    best = SequenceMatcher(None, a, b).ratio()
+    for i in range(len(a) - 1):
+        swapped = a[:i] + a[i + 1] + a[i] + a[i + 2:]
+        if swapped == b:
+            return max(best, 0.9)
+    return best
+
+
+def _correct(tok: str, vocab: set[str]) -> list[str] | None:
+    """A misspelt word -> its likely word(s); [tok] unchanged when nothing is close enough."""
+    lex = [w for w in BANK_LEXICON if w[0] == tok[0] and abs(len(w) - len(tok)) <= 2]
+    scored = sorted(((_swap_ratio(tok, w), w) for w in lex), reverse=True)
+    if scored and scored[0][0] >= 0.75 and len(tok) >= 4:  # "car" is a word, not a misspelt "card"
+        return [scored[0][1]]
+    for i in range(3, len(tok) - 2):  # "netbanking" -> "net banking"
+        if tok[:i] in vocab and tok[i:] in vocab:
+            return [tok[:i], tok[i:]]
+    if len(tok) >= 4:
+        same = [w for w in vocab if w[:1] == tok[:1] and abs(len(w) - len(tok)) <= 2]
+        match = get_close_matches(tok, same, n=1, cutoff=0.8)
+        if match:
+            return [match[0]]
+    return [tok]

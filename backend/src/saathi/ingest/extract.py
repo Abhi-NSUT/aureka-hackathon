@@ -156,7 +156,25 @@ def extract_html(html: str | bytes) -> ExtractedPage:
     return page
 
 
-def extract_pdf(data: bytes, title_hint: str = "") -> ExtractedPage:
+_CONTINUES = re.compile(r"(,|[a-z]-|\b(of|the|and|or|to|by|a|an|in|on|for|with|from|at|as|is|are|be|will|shall|per|than))$", re.I)
+
+
+def _unwrap(lines: list[str]) -> list[str]:
+    """PDF text breaks lines where the page did, mid-sentence. Join a line to the previous one when the sentence
+    clearly continues (next line starts in lower case, or the previous ends with a comma or a joining word);
+    table rows and headings, which start in upper case after a complete line, stay separate."""
+    out: list[str] = []
+    for line in lines:
+        if out and (line[:1].islower() or _CONTINUES.search(out[-1])) and not re.match(r"^([•\-–]|\d+[.)]\s)", line):
+            out[-1] = f"{out[-1]} {line}"
+        else:
+            out.append(line)
+    return out
+
+
+def extract_pdf(data: bytes, title_hint: str = "", title: str = "") -> ExtractedPage:
+    """`title` (e.g. the link text that pointed to the PDF) wins over the file's own metadata, which is often
+    junk such as "Microsoft Word - doc1"; `title_hint` (the file name) is the last resort."""
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data))
@@ -164,9 +182,12 @@ def extract_pdf(data: bytes, title_hint: str = "") -> ExtractedPage:
     for i, p in enumerate(reader.pages, 1):
         txt = (p.extract_text() or "").strip()
         if txt:
-            lines = [_clean(line) for line in txt.splitlines() if _clean(line)]
+            lines = _unwrap([_clean(line) for line in txt.splitlines() if _clean(line)])
             sections.append(Section(heading=f"Page {i}", blocks=[Block("text", line) for line in lines]))
-    meta_title = (reader.metadata.title if reader.metadata else None) or title_hint
-    page = ExtractedPage(title=_clean(meta_title or "PDF document"), canonical=None, sections=sections, lang="en")
+    meta_title = (reader.metadata.title if reader.metadata else None) or ""
+    if re.search(r"microsoft|\.docx?$|^untitled|^document\d*$", meta_title, re.I):
+        meta_title = ""
+    page = ExtractedPage(title=_clean(title or meta_title or title_hint or "PDF document"), canonical=None,
+                         sections=sections, lang="en")
     page.lang = detect_language(page.text[:3000])
     return page

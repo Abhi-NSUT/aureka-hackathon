@@ -191,7 +191,7 @@ def _units(text: str, section: str = "", title: str = "") -> list[tuple[str, str
     its sub-heading so a bullet still makes sense on its own. Returns (display text, heading)."""
     out = []
     current = section.split(";")[0].strip()
-    if current == title:
+    if current == title or re.fullmatch(r"page \d+", current, re.I):   # PDF page numbers are not headings
         current = ""
     for line in text.split("\n"):
         line = line.strip()
@@ -921,10 +921,21 @@ class AnswerEngine:
     def _contact_citations(self, idx, cites: list[Citation]) -> list[Citation]:
         if any("contact" in c.url or "grievance" in c.title.lower() for c in cites):
             return cites
-        hits = idx.search(CONTACT_QUERY, k=1)
+        # The site's own contact page, when it has one (shortest URL ending in contact-us / contact).
+        pages = [c for c in idx.chunks if re.search(r"/contact(-us)?/?$", c.url.lower())]
+        if pages:
+            h = min(pages, key=lambda c: (len(c.url), c.ord))
+            return cites + [Citation(len(cites) + 1, h.url, h.title, h.section, h.text[:240])]
+        hits = idx.search(CONTACT_QUERY, k=10)
         if not hits:
             return cites
-        h = hits[0]
+        # The bank's contact page itself, not a policy page that happens to mention phone numbers.
+        def rank(h):
+            u, t = h.chunk.url.lower(), h.chunk.title.lower()
+            contact = "contact" in u or "contact" in t or "customer care" in t
+            policy = bool(re.search(r"privacy|polic|terms|condition|disclaimer", u + " " + t))
+            return (not contact, policy, len(u))
+        h = sorted(hits, key=rank)[0]
         return cites + [Citation(len(cites) + 1, h.chunk.url, h.chunk.title, h.chunk.section, h.chunk.text[:240])]
 
     def _conflict_note(self, body: str, cites: list[Citation], lang: str) -> str:

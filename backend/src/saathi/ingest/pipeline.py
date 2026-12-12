@@ -12,6 +12,7 @@ the crawl_runs row about once a second so the admin console can show it from any
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import multiprocessing
@@ -333,19 +334,31 @@ class CrawlPipeline:
         run_id = self._new_run("import", "import")
         stats = dict(discovered=0, fetched=0, changed=0, unchanged=0, duplicates=0, removed=0, blocked=0, failed=0)
         files = sorted([p for p in path.rglob("*") if p.suffix.lower() in (".html", ".htm", ".pdf")])
-        # Batch files from a browser session: one JSON object per line, {"path", "title", "html"}.
-        bundled: list[tuple[str, bytes, str]] = []
+        # Batch files from a browser session, one JSON object per line: pages {"path", "title", "html"}
+        # or PDFs {"url", "title", "pdf_b64"} (title = the link text that pointed to the PDF).
+        bundled: list[tuple[str, bytes, str, str]] = []
         for jf in sorted(path.rglob("*.jsonl")):
             for line in jf.read_text(encoding="utf-8").split("\n"):  # not splitlines(): pages can hold U+2028
                 try:
                     rec = json.loads(line)
-                    bundled.append((f"{jf.name}:{rec['path']}", rec["html"].encode(), base_url.rstrip("/") + rec["path"]))
+                    if "pdf_b64" in rec:
+                        bundled.append((f"{jf.name}:{rec['url']}", base64.b64decode(rec["pdf_b64"]), rec["url"],
+                                        rec.get("title") or ""))
+                    else:
+                        bundled.append((f"{jf.name}:{rec['path']}", rec["html"].encode(),
+                                        base_url.rstrip("/") + rec["path"], ""))
                 except (ValueError, KeyError, TypeError):
                     continue
         stats["discovered"] = len(files) + len(bundled)
-        for name, raw, page_url in bundled:
+        for name, raw, page_url, pdf_title in bundled:
             try:
-                page = extract_html(raw)
+                if raw[:5] == b"%PDF-":
+                    page = extract_pdf(raw, title_hint=page_url.rsplit("/", 1)[-1], title=pdf_title)
+                elif page_url.lower().endswith(".pdf"):
+                    self._err(run_id, name, "skipped", "not a PDF (probably an error page)")
+                    continue
+                else:
+                    page = extract_html(raw)
                 url = normalize_url(page.canonical or page_url)
                 if not page.sections:
                     self._err(run_id, name, "skipped", "empty page")

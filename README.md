@@ -60,6 +60,15 @@ widget ─► API (key, origin, rate limit) ─► mask PII ─► injection che
 
 All paths are under `backend/src/saathi/` unless shown otherwise.
 
+### Curated answers
+
+For the most common questions (fees, rates, how to block a card), the team can write approved wording in the admin console under **Curated answers**:
+
+- **Writing one:** a question, other wordings, an English answer (Hindi and Hinglish optional) and the bank pages it comes from.
+- **Approval:** with two or more admins, a different admin must approve it. Approval is refused unless each sentence's numbers appear *together with its topic* in one passage of the source pages. A figure found elsewhere in a long PDF doesn't count.
+- **Matching:** approved answers are served before search for any wording with the same key words, and marked "Approved answer" in the widget. A different product or number is a different question.
+- **When a page changes:** if a source page changes after approval, the answer pauses (status "Paused: a source page changed") until someone approves it again, so an old figure is never repeated.
+
 ## Results
 
 From `backend/eval/results/report.md` (179 questions, offline mode, 17-page demo corpus):

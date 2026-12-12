@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .answer.engine import AnswerEngine
 from .config import Settings, get_settings
+from .answer.curated import Curated, CuratedError
 from .config_flow import ConfigFlow, FlowError
 from . import ops
 from .db import DB
@@ -80,6 +81,14 @@ class GapIn(BaseModel):
     subject: str = Field(max_length=200)
 
 
+class CuratedIn(BaseModel):
+    question: str = Field(max_length=300)
+    answers: dict[str, str]            # {"en": ..., "hi": ..., "hinglish": ...}; English is required
+    sources: list[str] = Field(max_length=5)
+    phrasings: list[str] = Field(default_factory=list, max_length=20)
+    note: str = Field(default="", max_length=300)
+
+
 class ConfigIn(BaseModel):
     body: dict
     note: str = Field(default="", max_length=300)
@@ -97,6 +106,7 @@ class Services:
                         else RateLimiter(settings.rate_limit_per_min))
         self.admins = ({"admin": settings.admin_token} if settings.admin_token else {}) | settings.admin_users
         self.config = ConfigFlow(self.db, self.admins, settings.config_require_approval)
+        self.curated = Curated(self.db, self.admins, settings.config_require_approval)
         self.started = time.time()
         self.crawl_task: asyncio.Task | None = None
 
@@ -207,7 +217,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return payload
 
         async def events():
-            meta = {k: payload[k] for k in ("id", "session_id", "intent", "lang", "outcome", "confidence")}
+            meta = {k: payload[k] for k in ("id", "session_id", "intent", "lang", "outcome", "confidence", "curated")}
             yield f"event: meta\ndata: {json.dumps(meta)}\n\n"
             words = ans.text.split(" ")
             for i in range(0, len(words), 12):  # answer is verified first, then streamed in pieces
@@ -349,6 +359,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/admin/v1/outdated/{fid}/review", dependencies=[Depends(admin)])
     def review_outdated(fid: int):
         svc().db.execute("UPDATE stale_flags SET status='reviewed' WHERE id=?", (fid,))
+        return {"ok": True}
+
+    # -------------------------------------------------------------- curated answers
+    def curated_call(call):
+        try:
+            return call()
+        except CuratedError as e:
+            raise HTTPException(e.status, str(e))
+
+    @app.get("/admin/v1/curated")
+    def curated_list(who: str = Depends(admin)):
+        """Approved wording for common questions: pending, approved, stale (a source page changed) or retired."""
+        return {"answers": svc().curated.list(), "you": who, "needs_second_admin": svc().curated.require_approval}
+
+    @app.post("/admin/v1/curated")
+    def curated_propose(body: CuratedIn, who: str = Depends(admin)):
+        cid = curated_call(lambda: svc().curated.propose(who, body.question, body.answers, body.sources,
+                                                         body.phrasings, body.note))
+        if not svc().curated.require_approval:  # a single admin approves on proposing; a refused answer is not kept
+            try:
+                svc().curated.approve(cid, who)
+            except CuratedError as e:
+                svc().db.execute("DELETE FROM curated_answers WHERE id=? AND status='pending'", (cid,))
+                raise HTTPException(e.status, str(e))
+        return {"id": cid}
+
+    @app.post("/admin/v1/curated/{cid}/approve")
+    def curated_approve(cid: int, who: str = Depends(admin)):
+        curated_call(lambda: svc().curated.approve(cid, who))
+        return {"ok": True}
+
+    @app.post("/admin/v1/curated/{cid}/retire")
+    def curated_retire(cid: int, who: str = Depends(admin)):
+        curated_call(lambda: svc().curated.retire(cid, who))
         return {"ok": True}
 
     @app.post("/admin/v1/conflicts/{cid}/resolve", dependencies=[Depends(admin)])

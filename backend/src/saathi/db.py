@@ -168,6 +168,23 @@ CREATE TABLE IF NOT EXISTS config_versions (
     note       TEXT
 );
 
+-- Approved answers for common questions, served before search (see answer/curated.py).
+CREATE TABLE IF NOT EXISTS curated_answers (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    question       TEXT NOT NULL,
+    phrasings_json TEXT,           -- other wordings of the same question
+    answers_json   TEXT NOT NULL,  -- {"en": ..., "hi": ..., "hinglish": ...}
+    sources_json   TEXT NOT NULL,  -- page URLs the answer comes from
+    status         TEXT,           -- pending | approved | stale | retired
+    proposed_by    TEXT,
+    approved_by    TEXT,
+    approved_at    REAL,
+    fingerprint    TEXT,           -- hash of the source pages' text at approval
+    served         INTEGER DEFAULT 0,
+    note           TEXT,
+    created_at     REAL
+);
+
 -- Conversation memory for follow-up questions, shared by all server processes.
 -- sid is a hash of the widget's session id; turns hold already-masked questions. Expired rows are purged.
 CREATE TABLE IF NOT EXISTS chat_sessions (

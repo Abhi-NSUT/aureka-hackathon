@@ -25,19 +25,19 @@
     en: { title: "AU Saathi", placeholder: "Ask a question…", send: "Send",
           open: "Open assistant", close: "Close assistant", mic: "Speak your question", listening: "Listening…",
           sources: "Sources", helpful: "Helpful", notHelpful: "Not helpful", thanks: "Thanks for the feedback",
-          speak: "Read aloud", checked: "Checked {date}", overdue: "Not re-checked since {date}", copy: "Copy answer", copied: "Copied", newChat: "New chat", journeys: "Popular topics", tryAsking: "Try asking",
+          speak: "Read aloud", checked: "Checked {date}", overdue: "Not re-checked since {date}", copy: "Copy answer", copied: "Copied", approved: "Approved answer", newChat: "New chat", journeys: "Popular topics", tryAsking: "Try asking",
           greeting: "Hi! I answer questions using the bank's official website and show you the source of every answer. I never ask for OTPs, PINs or passwords.",
           error: "Sorry, something went wrong. Please try again.", disclaimer: "Answers come from the bank's website. General information, not financial advice." },
     hinglish: { title: "AU Saathi", placeholder: "Apna sawaal poochiye…", send: "Bhejein",
           open: "Assistant kholein", close: "Band karein", mic: "Bol kar poochiye", listening: "Sun raha hoon…",
           sources: "Sources", helpful: "Madadgar", notHelpful: "Madadgar nahi", thanks: "Feedback ke liye dhanyavaad",
-          speak: "Sunein", checked: "{date} ko check kiya", overdue: "{date} ke baad dobara check nahi hua", copy: "Jawab copy karein", copied: "Copy ho gaya", newChat: "Nayi baatcheet", journeys: "Lokpriya vishay", tryAsking: "Yeh poochiye",
+          speak: "Sunein", checked: "{date} ko check kiya", overdue: "{date} ke baad dobara check nahi hua", copy: "Jawab copy karein", copied: "Copy ho gaya", approved: "Manzoor jawab", newChat: "Nayi baatcheet", journeys: "Lokpriya vishay", tryAsking: "Yeh poochiye",
           greeting: "Namaste! Main bank ki official website se jawab deta hoon aur har jawab ka source dikhata hoon. Main kabhi OTP, PIN ya password nahi maangta.",
           error: "Maaf kijiye, kuch gadbad hui. Dobara koshish karein.", disclaimer: "Jawab bank ki website se hain. Yeh general jaankari hai, financial salah nahi." },
     hi: { title: "AU साथी", placeholder: "अपना सवाल पूछें…", send: "भेजें",
           open: "सहायक खोलें", close: "बंद करें", mic: "बोलकर पूछें", listening: "सुन रहा हूँ…",
           sources: "स्रोत", helpful: "उपयोगी", notHelpful: "उपयोगी नहीं", thanks: "प्रतिक्रिया के लिए धन्यवाद",
-          speak: "सुनें", checked: "{date} को जाँचा गया", overdue: "{date} के बाद दोबारा नहीं जाँचा गया", copy: "जवाब कॉपी करें", copied: "कॉपी हो गया", newChat: "नई बातचीत", journeys: "लोकप्रिय विषय", tryAsking: "यह पूछें",
+          speak: "सुनें", checked: "{date} को जाँचा गया", overdue: "{date} के बाद दोबारा नहीं जाँचा गया", copy: "जवाब कॉपी करें", copied: "कॉपी हो गया", approved: "स्वीकृत जवाब", newChat: "नई बातचीत", journeys: "लोकप्रिय विषय", tryAsking: "यह पूछें",
           greeting: "नमस्ते! मैं बैंक की आधिकारिक वेबसाइट से जवाब देता हूँ और हर जवाब का स्रोत दिखाता हूँ। मैं कभी OTP, PIN या पासवर्ड नहीं माँगता।",
           error: "क्षमा करें, कुछ गड़बड़ हुई। फिर से प्रयास करें।", disclaimer: "जवाब बैंक की वेबसाइट से हैं। यह सामान्य जानकारी है, वित्तीय सलाह नहीं।" }
   };
@@ -84,6 +84,7 @@
     ".cite{display:inline-block;min-width:18px;padding:0 4px;margin-left:2px;border-radius:6px;background:var(--brand);color:#fff;font-size:11px;font-weight:700;text-align:center;text-decoration:none;vertical-align:1px}",
     ".sources{margin-top:8px;display:flex;flex-direction:column;gap:6px}",
     ".sources-title{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin-top:6px}",
+    ".approved{display:inline-block;margin:0 0 6px;padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--brand);font-size:12px;font-weight:600}",
     ".src{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);text-decoration:none;font-size:13px}",
     ".src:hover{border-color:var(--brand)}",
     ".src b{color:var(--brand)}",
@@ -523,7 +524,7 @@
               else if (ev === "delta") { acc += val; bubble.innerHTML = renderAnswer(acc, msgId); self.scroll(); }
               else if (ev === "citations") { cites = val || []; self.renderSources(bubble, val, msgId); }
               else if (ev === "done") {
-                self.record({ r: "b", t: acc, c: cites, d: val, m: { id: meta.id, lang: meta.lang }, id: msgId });
+                self.record({ r: "b", t: acc, c: cites, d: val, m: { id: meta.id, lang: meta.lang, curated: meta.curated }, id: msgId });
                 self.finish(bubble, meta, val, acc, msgId, { cites: cites, chips: true });
               }
             });
@@ -559,6 +560,11 @@
       opts = opts || {};
       var LANG_TAG = { en: "en-IN", hi: "hi", hinglish: "hi-Latn" };
       if (LANG_TAG[meta.lang]) bubble.lang = LANG_TAG[meta.lang];
+      if (meta.curated && !bubble.querySelector(".approved")) {
+        var tag = document.createElement("div");
+        tag.className = "approved"; tag.textContent = "✓ " + this.t("approved");
+        bubble.insertBefore(tag, bubble.firstChild);
+      }
       var tools = document.createElement("div");
       tools.className = "tools";
       [["👍", 1, this.t("helpful")], ["👎", -1, this.t("notHelpful")]].forEach(function (b) {

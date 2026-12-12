@@ -33,6 +33,7 @@ from . import calc
 from .compare import (Table, Target, catalog, clarify_ambiguous, clarify_suitable, compare_pages, compare_targets,
                       has_devanagari, page_facts, products_in, rows_to_table, table_as_text)
 from . import catalog as product_list
+from .curated import Curated
 from .router import Intent, classify, clearly_off_topic, t
 
 log = logging.getLogger("saathi.answer")
@@ -98,6 +99,7 @@ class Answer:
     clarify: dict | None = None    # {"question", "options": [{"label", "message"}]}: tappable follow-ups
     calculator: dict | None = None # {"type", "amount", "rate", "months", "result", "rate_hint"}: EMI / FD card
     cached: bool = False           # answered from the repeat-question cache
+    curated: bool = False          # an approved answer written by the team
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -228,6 +230,7 @@ class AnswerEngine:
         self.sessions = (SqliteSessions(db, settings.session_ttl_s) if settings.session_store == "sqlite"
                          else Sessions(settings.session_ttl_s))
         self._catalog: tuple[int | None, dict[str, set[str]]] = (None, {})
+        self.curated = Curated(db)
         self.question_embedder = None  # semantic cache; loaded on first use
         self.reranker = None
         self._products: tuple[int | None, list] = (None, [])
@@ -279,6 +282,13 @@ class AnswerEngine:
                                self._default_suggestions(lang), warnings))
 
         turns = state["turns"] = state["turns"] if "turns" in state else self.sessions.get(session_id)
+        if not turns and not pii.has_secret and intent == Intent.INFO:
+            hit = self.curated.match(text, lang)
+            if hit:  # approved wording for a common question, checked against its source pages
+                cites = [Citation(i, s["url"], s["title"], "", s["snippet"]) for i, s in enumerate(hit.sources, 1)]
+                body = hit.text + " " + "".join(f"[{c.n}]" for c in cites)
+                return done(Answer(aid, body, cites, intent.value, lang, "answered", 1.0,
+                                   self._default_suggestions(lang), warnings, curated=True))
         cache_key = None
         if not turns and not pii.has_secret and self.s.answer_cache_ttl_s > 0:  # first turn: no context to depend on
             cache_key = self._cache_key(text, lang, intent.value)

@@ -124,6 +124,22 @@
     </form>
     <table id="cfgVersions" style="margin-top:14px"></table>
   </div>
+  <div class="panel" style="margin-top:16px">
+    <h2>Curated answers</h2>
+    <p class="muted" id="curRule">Approved wording for common questions, served before search. Every number must appear on the source pages; if a source page changes, the answer pauses until it is approved again.</p>
+    <form id="curForm">
+      <div class="cfg">
+        <label class="wide">Question<input id="curQ" maxlength="300" required placeholder="What is the late payment fee on a credit card?"></label>
+        <label class="wide">Other wordings (one per line)<textarea id="curPhr" rows="2" placeholder="credit card late fee&#10;late payment charges credit card"></textarea></label>
+        <label class="wide">Answer (English)<textarea id="curEn" rows="3" maxlength="2000" required></textarea></label>
+        <label class="wide">Answer (Hindi, optional)<textarea id="curHi" rows="2" maxlength="2000"></textarea></label>
+        <label class="wide">Answer (Hinglish, optional)<textarea id="curHinglish" rows="2" maxlength="2000"></textarea></label>
+        <label class="wide">Source pages (one URL per line)<textarea id="curSrc" rows="2" required></textarea></label>
+      </div>
+      <button>Propose answer</button>
+    </form>
+    <table id="curList" style="margin-top:14px"></table>
+  </div>
 </main>
 
 <script>
@@ -310,9 +326,42 @@
     });
   });
 
+  var CUR = { pending: "Waiting for another admin", approved: "Live", stale: "Paused: a source page changed", retired: "Retired" };
+  function loadCurated() {
+    api("/admin/v1/curated").then(function (r) {
+      $("curList").innerHTML = r.answers.length ? "<tr><th>#</th><th>Question and answer</th><th>Status</th><th>Served</th><th></th></tr>" + r.answers.map(function (a) {
+        var can = (a.status === "pending" || a.status === "stale") && !(r.needs_second_admin && a.proposed_by === r.you);
+        return "<tr><td>" + a.id + "</td><td><b>" + esc(a.question) + "</b><br><span class=muted>" + esc(a.answers.en) + "</span><br>" +
+          a.sources.map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + "</a>"; }).join("<br>") +
+          '</td><td class="st-' + (a.status === "approved" ? "ok" : a.status === "stale" ? "failed" : "partial") + '">' + esc(CUR[a.status] || a.status) +
+          "<br><span class=muted>by " + esc(a.proposed_by) + (a.approved_by ? ", " + esc(a.approved_by) : "") + "</span></td><td>" + (a.served || 0) + "</td><td>" +
+          (can ? '<button data-cur="approve" data-id="' + a.id + '">Approve</button> ' : "") +
+          (a.status !== "retired" ? '<button class="secondary" data-cur="retire" data-id="' + a.id + '">Retire</button>' : "") + "</td></tr>";
+      }).join("") : '<tr><td class="muted">No curated answers yet.</td></tr>';
+      Array.prototype.forEach.call(document.querySelectorAll("[data-cur]"), function (b) {
+        b.addEventListener("click", function () {
+          api("/admin/v1/curated/" + b.getAttribute("data-id") + "/" + b.getAttribute("data-cur"), { method: "POST" })
+            .then(function () { say(b.getAttribute("data-cur") === "approve" ? "Approved: now served." : "Retired."); loadCurated(); })
+            .catch(function (e) { say(e.message); });
+        });
+      });
+    }).catch(function (e) { say(e.message); });
+  }
+  $("curForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var lines = function (id) { return $(id).value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean); };
+    var answers = { en: $("curEn").value };
+    if ($("curHi").value.trim()) answers.hi = $("curHi").value;
+    if ($("curHinglish").value.trim()) answers.hinglish = $("curHinglish").value;
+    api("/admin/v1/curated", { method: "POST", body: JSON.stringify({ question: $("curQ").value, phrasings: lines("curPhr"), answers: answers, sources: lines("curSrc") }) })
+      .then(function (r) { say("Answer #" + r.id + " proposed."); $("curForm").reset(); loadCurated(); })
+      .catch(function (e) { say(e.message); });
+  });
+
   function load() {
     loadOps();
     loadConfig();
+    loadCurated();
     api("/admin/v1/status").then(function (s) {
       $("mode").textContent = "LLM: " + s.llm_provider + (s.paid_calls_allowed ? " (paid on)" : " (free)");
       $("ver").textContent = "Index v" + (s.index_version || "-");

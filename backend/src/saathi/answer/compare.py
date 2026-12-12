@@ -173,10 +173,25 @@ def _cell(values: list[tuple[str, str]], lang: str) -> str:
     return f"{lo} {to} {hi} ({varies})"
 
 
+def _plausible(attr: str, value: str) -> bool:
+    """A value that can be what the row says: an interest rate is a percentage a bank could charge or pay, a balance
+    or rent is a rupee amount. Drops '100% online', '₹1,50,000' read as a rate, a bare '₹'."""
+    pct = re.fullmatch(r"\s*(\d{1,2}(?:\.\d+)?)\s*%\s*", value)
+    rupees = re.search(r"(?:₹|rs\.?|inr)\s?(\d[\d,]*)", value, re.I)
+    amount = int(rupees.group(1).replace(",", "")) if rupees else 0
+    if attr == "interest rate":
+        return bool(pct) and 0.1 <= float(pct.group(1)) <= 40
+    if attr in ("average monthly balance", "minimum balance", "minimum deposit", "locker rent"):
+        return amount >= 100 or bool(re.search(r"\b(nil|zero)\b", value, re.I))
+    if attr in ("processing fee", "annual fee", "joining fee", "charges", "prepayment charges"):
+        return (bool(pct) and float(pct.group(1)) <= 10) or amount >= 1 or bool(re.search(r"\b(nil|free|waived)\b", value, re.I))
+    return bool(re.search(r"\d", value))
+
+
 def page_facts(url: str, title: str, text: str) -> dict[str, list[tuple[str, str]]]:
     by_attr: dict[str, list[tuple[str, str]]] = {}
     for f in extract_facts(url, title, text):
-        if f.attribute in SKIP_ATTRS:
+        if f.attribute in SKIP_ATTRS or not _plausible(f.attribute, f.value):
             continue
         quals = f.subject.split("[", 1)[1].rstrip("]") if "[" in f.subject else ""
         by_attr.setdefault(f.attribute, []).append((f.value, quals))

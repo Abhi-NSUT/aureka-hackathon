@@ -860,22 +860,53 @@ class AnswerEngine:
                 return None
             usable = [h for h in hits if lang == "hi" or not has_devanagari(h.chunk.title)]
             names = products_in(label) or [label.lower()]
-            # the product's own page beats an FAQ that happens to mention it
-            named = [h for h in usable if any(n in h.chunk.title.lower() for n in names)]
-            # "Savings Account" over "Basic Savings Account" when the customer said "savings account"
-            hit = min(named, key=lambda h: len(h.chunk.title)) if named else (usable[0] if usable else None)
-            if hit is None:
-                return None
-            page = self.db.one("SELECT url, title, text FROM pages WHERE url=? AND status='ok'", (hit.chunk.url,))
+            # The product's own page from the catalogue: its title names the product, shortest title first
+            # ("Savings Account" over "Kids Savings Account"), then the shallowest URL.
+            own = [p for p in self._product_list() if any(n in re.sub(r"[^a-z ]", " ", p.title.lower()) for n in names)]
+            if own:
+                best = min(own, key=lambda p: (len(re.sub(r"\b(au|bank)\b", "", p.title.lower()).strip()), p.depth))
+                page_url = best.url
+            else:
+                # the product's own page beats an FAQ that happens to mention it
+                named = [h for h in usable if any(n in h.chunk.title.lower() for n in names)]
+                hit = min(named, key=lambda h: len(h.chunk.title)) if named else (usable[0] if usable else None)
+                if hit is None:
+                    return None
+                page_url = hit.chunk.url
+            page = self.db.one("SELECT url, title, text FROM pages WHERE url=? AND status='ok'", (page_url,))
             if not page:
                 return None
             targets.append(Target(label, page["url"], page["title"], page["text"],
                                   page_facts(page["url"], page["title"], page["text"])))
+        rate_pages: list[tuple[str, str, str]] = []
+        for tg in targets:
+            rate_page = self._rate_page_for(tg.label)
+            if rate_page:  # the bank's rate table states the rate; a product page often only mentions an extra
+                found = {float(x): x for x in re.findall(r"(\d{1,2}(?:\.\d{1,2})?)\s*%", rate_page["text"])
+                         if 1.0 <= float(x) <= 15}  # the page's own spelling ("1.00%"), so the number check finds it
+                if len(found) >= 2:
+                    lo, hi = min(found), max(found)
+                    tg.facts["interest rate"] = [(f"{found[lo]}%", ""), (f"{found[hi]}%", "")]
+                    tg.text = tg.text + "\n" + rate_page["text"]  # the product's column also answers from its rate page
+                    rate_pages.append((rate_page["url"], rate_page["title"], rate_page["text"]))
         table = compare_pages(targets, lang)
         if table is None:
             return None
         body = t("lead", lang) + "\n" + table_as_text(table)
-        return table, body, [(tg.url, tg.title, tg.text) for tg in targets]
+        return table, body, [(tg.url, tg.title, tg.text) for tg in targets] + rate_pages
+
+    def _rate_page_for(self, label: str) -> dict | None:
+        """The bank's own interest-rate page for a product ('Fixed Deposit Interest Rates'), if it has one: its URL
+        says interest-rate and its title names the product without a variant (bulk, NRE, green...)."""
+        names = products_in(label) or [label.lower()]
+        rows = self.db.all("SELECT url, title, text FROM pages WHERE status='ok' AND url LIKE '%interest-rate%'")
+        def slug_words(url: str) -> set[str]:
+            last = url.rstrip("/").rsplit("/", 1)[-1]
+            return {w.rstrip("s") for w in last.split("-")} - {"interest", "rate", ""}
+        for r in rows:  # ".../fixed-deposit-interest-rates": the URL is the product's name and nothing else
+            if any(slug_words(r["url"]) == {w.rstrip("s") for w in n.split()} for n in names):
+                return r
+        return None
 
     @staticmethod
     def _join(warnings: list[str], text: str) -> str:

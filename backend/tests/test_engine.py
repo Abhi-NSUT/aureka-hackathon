@@ -300,3 +300,11 @@ def test_misspellings_are_fixed_toward_banking_words_with_the_same_first_letter(
 def test_short_real_words_are_not_respelled():
     from saathi.lang import normalize_query
     assert "car" in normalize_query("car loan ka byaj kitna hai?", {"card", "loan", "interest"})
+
+
+def test_comparison_cells_only_keep_values_that_fit_the_row():
+    from saathi.answer.compare import _plausible
+    assert _plausible("interest rate", "7.25%")
+    assert not _plausible("interest rate", "100%") and not _plausible("interest rate", "₹1,50,000")
+    assert _plausible("average monthly balance", "₹10,000") and not _plausible("average monthly balance", "₹1")
+    assert not _plausible("processing fee", "₹") and _plausible("processing fee", "2%")

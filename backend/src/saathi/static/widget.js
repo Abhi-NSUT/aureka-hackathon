@@ -135,7 +135,8 @@
     ".bar input{flex:1;border:0;font:inherit;outline:none;min-width:0;color:var(--ink)}",
     ".bar button{border:0;border-radius:999px;background:var(--brand);color:#fff;padding:8px 16px;font-weight:700}",
     ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}",
-    "@media (max-width:600px){.floating .panel{inset:0;width:100vw;max-width:none;height:100%;max-height:none;border-radius:0;bottom:0}}",
+    "@media (max-width:600px){.floating .panel{inset:0;width:100vw;max-width:none;height:100%;height:100dvh;max-height:none;border-radius:0;bottom:0}}",
+    "@media (pointer:coarse){.tools button{min-width:44px;min-height:40px}.icon-btn{min-width:44px;min-height:44px}.chips button,.opts button{min-height:40px}}",
     "@media (prefers-reduced-motion:reduce){.typing i{animation:none}}"
   ].join("");
 

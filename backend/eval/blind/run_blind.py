@@ -21,6 +21,7 @@ import math
 import re
 import statistics
 import time
+import uuid
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -55,8 +56,9 @@ def run(out: Path, carry: Path | None = None) -> None:
     page_text = {r["url"]: r["text"] for r in svc.db.all("SELECT url, text FROM pages")}
     qs = [json.loads(l) for l in (HERE / "questions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     rows = []
+    run_id = uuid.uuid4().hex[:8]
     for q in qs:
-        sid = f"blind-{q['id']}"
+        sid = f"blind-{run_id}-{q['id']}"   # fresh every run: conversations are remembered for 30 minutes
         t0 = time.perf_counter()
         for turn in q["turns"]:
             a = eng.answer(sid, turn)

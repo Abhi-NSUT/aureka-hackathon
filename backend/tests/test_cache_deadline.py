@@ -146,3 +146,10 @@ def test_semantic_cache_is_off_by_default(settings, db, demo_store):
     e.answer("o1", "What is the personal loan interest rate?")
     assert not e.answer("o2", "How much interest do I pay on a personal loan?").cached
     assert e.question_embedder is None                                       # the model is never loaded
+
+
+def test_changing_ranking_settings_does_not_serve_old_answers(settings, db, demo_store):
+    e = AnswerEngine(settings, db, demo_store)
+    e.answer("r1", "What is the personal loan interest rate?")
+    settings.top_k = settings.top_k + 2
+    assert not e.answer("r2", "What is the personal loan interest rate?").cached

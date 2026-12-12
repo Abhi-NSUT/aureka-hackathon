@@ -32,6 +32,7 @@ from ..safety.pii import ID_WARNING, SECRET_WARNING, mask
 from . import calc
 from .compare import (Table, Target, catalog, clarify_ambiguous, clarify_suitable, compare_pages, compare_targets,
                       has_devanagari, page_facts, products_in, rows_to_table, table_as_text)
+from . import catalog as product_list
 from .router import Intent, classify, clearly_off_topic, t
 
 log = logging.getLogger("saathi.answer")
@@ -52,6 +53,8 @@ PRODUCT_WORDS = {"locker", "insurance", "demat", "forex", "gold", "nps", "ppf", 
 # Words that name a kind of product, in page paths, titles and (normalised) questions.
 PRODUCT_KINDS = {"loan": "loan", "loans": "loan", "account": "account", "accounts": "account",
                  "card": "card", "cards": "card", "deposit": "deposit", "deposits": "deposit"}
+# Bump when answer selection changes, so cached answers from older code are not served after an upgrade.
+ANSWER_LOGIC = "2026-12-12.2"
 COMPLAINT_RX = re.compile(r"\b(complain|complaint|grievance|shikayat|escalate)\w*|शिकायत", re.I)
 ACTION_RX = re.compile(r"\b(block|unblock|freeze|activate|deactivate|cancel|close|transfer|reset|update|change)\b")
 # Questions whose answer is a figure: sections with numbers and tables should win over prose about them.
@@ -227,6 +230,7 @@ class AnswerEngine:
         self._catalog: tuple[int | None, dict[str, set[str]]] = (None, {})
         self.question_embedder = None  # semantic cache; loaded on first use
         self.reranker = None
+        self._products: tuple[int | None, list] = (None, [])
         if settings.rerank:
             from ..index.rerank import make_reranker
             self.reranker = make_reranker(settings)
@@ -311,6 +315,15 @@ class AnswerEngine:
                                self._default_suggestions(lang), warnings, search_query))
         if intent == Intent.OUT_OF_SCOPE:
             intent = Intent.INFO
+        if intent == Intent.INFO and not COMPARE_RX.search(text):
+            listed = product_list.match(text, self._product_list(), vocab=idx.vocab)
+            if listed:
+                kind, prods = listed
+                cites = [Citation(i + 1, p.url, p.title, "", p.blurb) for i, p in enumerate(prods)]
+                ans = Answer(aid, self._join(warnings, product_list.render(kind, prods, lang)), cites, intent.value, lang,
+                             "answered", round(max(conf, 0.7), 3), [p.title for p in prods[:3]], warnings, search_query)
+                turns.append(Turn(text, search_query, [kind], [p.url for p in prods]))
+                return done(ans)
 
         q_tokens = [tk for tk in normalize_query(search_query, idx.vocab) + extra if tk not in STOPWORDS]
         routed = intent in (Intent.ACCOUNT, Intent.TRANSACTION, Intent.PROBLEM)
@@ -440,7 +453,9 @@ class AnswerEngine:
         if FIND_RX.search(masked_text):
             flags.append("~find")
         # the question type too: "best credit card" (info) and "which card is best for me" (advice) differ
-        return hashlib.sha256(f"{self.db.live_version()}|{lang}|{intent}|{' '.join(words + flags)}".encode()).hexdigest()
+        # and the settings that change which passages are chosen, so switching them never serves stale answers
+        ranking = f"{self.s.embed_provider}:{self.s.rerank}:{self.s.rerank_model}:{self.s.top_k}:{ANSWER_LOGIC}"
+        return hashlib.sha256(f"{self.db.live_version()}|{ranking}|{lang}|{intent}|{' '.join(words + flags)}".encode()).hexdigest()
 
     def _cache_get(self, key: str) -> tuple[Answer, Turn] | None:
         row = self.db.one("SELECT body, created_at FROM answer_cache WHERE key=? AND version_id=?",
@@ -527,6 +542,13 @@ class AnswerEngine:
         if now - getattr(self, "_gap_purge", 0) > 3600:
             self._gap_purge = now
             self.db.execute("DELETE FROM content_gaps WHERE ts < ?", (now - self.s.gap_retention_days * 86400,))
+
+    def _product_list(self) -> list:
+        version = self.db.live_version()
+        if self._products[0] != version:
+            rows = self.db.all("SELECT url, title, text FROM pages")
+            self._products = (version, product_list.build([(r["url"], r["title"] or "", r["text"] or "") for r in rows]))
+        return self._products[1]
 
     @staticmethod
     def _match_product_kind(hits: list[Hit], question: str) -> list[Hit]:

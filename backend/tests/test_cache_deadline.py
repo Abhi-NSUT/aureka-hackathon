@@ -153,3 +153,15 @@ def test_changing_ranking_settings_does_not_serve_old_answers(settings, db, demo
     e.answer("r1", "What is the personal loan interest rate?")
     settings.top_k = settings.top_k + 2
     assert not e.answer("r2", "What is the personal loan interest rate?").cached
+
+
+def test_cached_answers_from_older_answer_code_are_never_served(monkeypatch, tmp_path):
+    import saathi.answer.engine as eng
+    from saathi.config import Settings
+    from saathi.api import Services
+    svc = Services(Settings(_env_file=None, data_dir=tmp_path, refresh_hour_ist=-1))
+    key = svc.engine._cache_key("compare fd and savings account", "en", "informational")
+    guard = svc.engine._cache_guard("compare fd and savings account", "en", "informational")
+    monkeypatch.setattr(eng, "ANSWER_LOGIC", "different-code")
+    assert svc.engine._cache_key("compare fd and savings account", "en", "informational") != key
+    assert svc.engine._cache_guard("compare fd and savings account", "en", "informational") != guard

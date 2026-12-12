@@ -308,3 +308,11 @@ def test_comparison_cells_only_keep_values_that_fit_the_row():
     assert not _plausible("interest rate", "100%") and not _plausible("interest rate", "₹1,50,000")
     assert _plausible("average monthly balance", "₹10,000") and not _plausible("average monthly balance", "₹1")
     assert not _plausible("processing fee", "₹") and _plausible("processing fee", "2%")
+
+
+def test_rate_cells_skip_notes_and_yield_columns():
+    from saathi.answer.engine import _rate_cells
+    page = ("Tenures | Interest Rates (per annum) | Annualized Yield\n7 Days to 1 Month | 3.50% | -\n"
+            "30 Months to 36 Months | 7.90% | 8.14%\nThe penalty on premature closure is 1%")
+    cells = _rate_cells(page)
+    assert "3.50%" in cells and "7.90%" in cells and "8.14%" not in cells and "1%" not in cells

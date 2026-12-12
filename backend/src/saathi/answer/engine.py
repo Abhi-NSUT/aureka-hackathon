@@ -8,6 +8,7 @@ claims against the cited sources -> add routing, conflict and safety notes -> an
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 import json
 import logging
 import re
@@ -55,8 +56,20 @@ PRODUCT_WORDS = {"locker", "insurance", "demat", "forex", "gold", "nps", "ppf", 
 # Words that name a kind of product, in page paths, titles and (normalised) questions.
 PRODUCT_KINDS = {"loan": "loan", "loans": "loan", "account": "account", "accounts": "account",
                  "card": "card", "cards": "card", "deposit": "deposit", "deposits": "deposit"}
-# Bump when answer selection changes, so cached answers from older code are not served after an upgrade.
-ANSWER_LOGIC = "2026-12-12.2"
+def _answer_logic() -> str:
+    """A fingerprint of the code that chooses and writes answers. It is part of every cache key, so cached answers
+    from older code are never served after a change: no version label to remember to bump."""
+    root = Path(__file__).resolve().parent.parent
+    files = sorted((root / "answer").glob("*.py")) + [root / "lang.py", root / "index" / "store.py",
+                                                       root / "safety" / "output.py", root / "safety" / "injection.py"]
+    h = hashlib.sha256()
+    for f in files:
+        if f.exists():
+            h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+ANSWER_LOGIC = _answer_logic()
 COMPLAINT_RX = re.compile(r"\b(complain|complaint|grievance|shikayat|escalate)\w*|शिकायत", re.I)
 ACTION_RX = re.compile(r"\b(block|unblock|freeze|activate|deactivate|cancel|close|transfer|reset|update|change)\b")
 # Questions whose answer is a figure: sections with numbers and tables should win over prose about them.
@@ -91,6 +104,22 @@ NEXT_ASPECTS: list[tuple[str, re.Pattern, dict[str, str]]] = [
     ("apply", re.compile(r"\bhow (to|do i|can i) (apply|open)|\bapply (now|online)\b|\bopen (an? )?(account|fd)\b|kaise|कैसे", re.I),
      {"en": "How do I apply for {p}?", "hinglish": "{p} ke liye apply kaise karein?", "hi": "{p} के लिए आवेदन कैसे करें?"}),
 ]
+
+
+def _rate_cells(text: str) -> str:
+    """The interest-rate cells of a page's rate tables: rows only (not the notes under them), and only the columns
+    whose header says rate, not 'Annualized Yield'. Tables without such a header count whole rows."""
+    out, cols = [], None
+    for line in text.split("\n"):
+        if " | " not in line:
+            cols = None
+            continue
+        cells = [c.strip() for c in line.split(" | ")]
+        if re.search(r"\brates?\b", line, re.I) and not re.search(r"\d\s*%", line):  # a header row
+            cols = [i for i, c in enumerate(cells) if re.search(r"\brates?\b", c, re.I) and not re.search(r"yield", c, re.I)]
+            continue
+        out.extend(cells[i] for i in cols if i < len(cells)) if cols else out.append(line)
+    return "\n".join(out)
 
 
 def _product_name(title: str) -> str:
@@ -554,7 +583,7 @@ class AnswerEngine:
     def _cache_guard(self, masked_text: str, lang: str, intent: str) -> str:
         """What must match exactly for two questions to share an answer, whatever their wording."""
         nums = sorted(set(re.findall(r"\d+(?:\.\d+)?", masked_text)))
-        return "|".join([lang, intent, "+".join(products_in(masked_text)), ",".join(nums),
+        return "|".join([ANSWER_LOGIC, lang, intent, "+".join(products_in(masked_text)), ",".join(nums),
                          "neg" if NEGATION_RX.search(masked_text) else "", "find" if FIND_RX.search(masked_text) else ""])
 
     def _question_vector(self, masked_text: str):
@@ -882,8 +911,11 @@ class AnswerEngine:
         for tg in targets:
             rate_page = self._rate_page_for(tg.label)
             if rate_page:  # the bank's rate table states the rate; a product page often only mentions an extra
-                found = {float(x): x for x in re.findall(r"(\d{1,2}(?:\.\d{1,2})?)\s*%", rate_page["text"])
-                         if 1.0 <= float(x) <= 15}  # the page's own spelling ("1.00%"), so the number check finds it
+                # Rates from the rate table's rows only: the notes under it also hold percentages that are not
+                # rates ("penalty on premature closure ... 1%"). The page's own spelling ("7.90%") is kept so the
+                # number check finds it.
+                found = {float(x): x for x in re.findall(r"(\d{1,2}(?:\.\d{1,2})?)\s*%", _rate_cells(rate_page["text"]))
+                         if 1.0 <= float(x) <= 15}
                 if len(found) >= 2:
                     lo, hi = min(found), max(found)
                     tg.facts["interest rate"] = [(f"{found[lo]}%", ""), (f"{found[hi]}%", "")]

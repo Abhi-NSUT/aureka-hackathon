@@ -84,6 +84,12 @@ GLOSSARY: dict[str, str] = {
     "salana": "annual", "saalana": "annual", "pata": "address", "dhokha": "fraud", "dhokhadhadi": "fraud",
     "lenden": "transaction", "len-den": "transaction", "bima": "insurance", "niwesh": "investment", "nivesh": "investment",
     "videsh": "abroad", "katauti": "deduction", "kat": "deduction",
+    # farming
+    "kisan": "kisan farmer agri", "kisaan": "kisan farmer agri", "kisano": "kisan farmer agri", "kisanon": "kisan farmer agri",
+    "किसान": "kisan farmer agri", "किसानों": "kisan farmer agri", "kheti": "agri agriculture farm", "khet": "farm",
+    "खेती": "agri agriculture farm", "खेत": "farm", "krishi": "agri agriculture", "कृषि": "agri agriculture",
+    "farmer": "farmer agri", "farmers": "farmer agri", "farming": "farm agri", "agriculture": "agri agriculture",
+    "agricultural": "agri agriculture", "ट्रैक्टर": "tractor", "tractor": "tractor",
 }
 
 # Words that frame a question rather than name what it is about.

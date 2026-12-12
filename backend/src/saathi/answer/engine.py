@@ -49,6 +49,9 @@ SUITABLE_RX = re.compile(r"\b(suitable|best for me|right for me|kaunsa|konsa|whi
 PRODUCT_HEADS = {"loan", "card", "account", "deposit", "insurance", "scheme", "plan", "policy", "fund", "bond"}
 PRODUCT_WORDS = {"locker", "insurance", "demat", "forex", "gold", "nps", "ppf", "sukanya", "mutual", "sip",
                  "bond", "wallet", "fastag", "annuity", "trading", "crypto", "pension", "overdraft"}
+# Words that name a kind of product, in page paths, titles and (normalised) questions.
+PRODUCT_KINDS = {"loan": "loan", "loans": "loan", "account": "account", "accounts": "account",
+                 "card": "card", "cards": "card", "deposit": "deposit", "deposits": "deposit"}
 COMPLAINT_RX = re.compile(r"\b(complain|complaint|grievance|shikayat|escalate)\w*|शिकायत", re.I)
 ACTION_RX = re.compile(r"\b(block|unblock|freeze|activate|deactivate|cancel|close|transfer|reset|update|change)\b")
 # Questions whose answer is a figure: sections with numbers and tables should win over prose about them.
@@ -291,6 +294,8 @@ class AnswerEngine:
         hits = idx.search(search_query, k=self.s.top_k, extra_terms=extra)
         conf = self._confidence(hits)
         hits = self._prefer_named_product(hits, " ".join([search_query, *extra]), idx.vocab)
+        if intent in (Intent.INFO, Intent.OUT_OF_SCOPE):  # problems and requests need the help page, not the product page
+            hits = self._match_product_kind(hits, text)
         hits = self._lead_with_rate_page(hits, text, search_query, idx)
 
         if intent == Intent.OUT_OF_SCOPE and (conf < 0.6 or clearly_off_topic(text)):
@@ -514,6 +519,25 @@ class AnswerEngine:
         if now - getattr(self, "_gap_purge", 0) > 3600:
             self._gap_purge = now
             self.db.execute("DELETE FROM content_gaps WHERE ts < ?", (now - self.s.gap_retention_days * 86400,))
+
+    @staticmethod
+    def _match_product_kind(hits: list[Hit], question: str) -> list[Hit]:
+        """A question about a kind of product (loan, account, card, deposit) is answered from pages about that
+        kind first: "farmer loan" from a loan page, not a current-account page that mentions loans."""
+        asked = set(normalize_query(question)) & PRODUCT_KINDS.keys()
+        if len(asked) != 1:
+            return hits
+        want = PRODUCT_KINDS[asked.pop()]
+
+        def kinds(h: Hit) -> set[str]:
+            path = re.sub(r"https?://[^/]+", "", h.chunk.url).lower()
+            words = set(re.findall(r"[a-z]+", path + " " + h.chunk.title.lower()))
+            return {k for w, k in PRODUCT_KINDS.items() if w in words}
+
+        def rank(h: Hit) -> int:
+            k = kinds(h)
+            return 0 if want in k else 2 if k else 1   # same kind, then neutral pages, then other kinds
+        return sorted(hits, key=rank)
 
     @staticmethod
     def _lead_with_rate_page(hits: list[Hit], question: str, search_query: str, idx) -> list[Hit]:

@@ -185,3 +185,17 @@ def test_rate_question_uses_the_products_own_rate_page_unless_a_variant_is_named
     assert a.citations[0].url.endswith("/fixed-deposit-interest-rates") and "7.10%" in a.text
     b = e.answer("v2", "What is the tax saver FD interest rate?")
     assert b.citations[0].url.endswith("/tax-saver-fd")                  # a variant asked for by name
+
+
+def test_a_loan_question_is_answered_from_a_loan_page(tmp_path):
+    from saathi.answer.engine import AnswerEngine
+    from saathi.index.store import Hit
+    from saathi.ingest.chunker import Chunk
+
+    def hit(url, title):
+        return Hit(Chunk(id=url, url=url, title=title, section=title, text="Farmers can apply.", ord=0), 1.0, 1.0, 1.0, 1.0)
+    hits = [hit("https://b.in/current-account/agri-business", "Agri Business Current Account"),
+            hit("https://b.in/agri-loans/tractor-loan", "Tractor Loan for Farmers")]
+    out = AnswerEngine._match_product_kind(hits, "kisaan ke liye loan")
+    assert out[0].chunk.url.endswith("tractor-loan")
+    assert AnswerEngine._match_product_kind(hits, "agri business") == hits   # no product kind named: unchanged
